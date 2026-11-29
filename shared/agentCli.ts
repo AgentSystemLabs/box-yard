@@ -164,12 +164,10 @@ export interface CursorModelList {
 }
 
 /**
- * A snapshot of `cursor-agent models` (2026.11.05-86047df, 2026-11-05), plus newer OpenAI ids added 2026-11-23.
- * Those ids follow this snapshot's `{base}-high` shape and the Codex catalog names from the same day
- * (`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna`). `cursor-agent models` on this machine required a
- * login, so the 6.x ids were not confirmed by a live Cursor listing. A later live or cached list replaces them.
- * One entry per family at its usual effort; the live list (server/cursor.ts) has every variant. Cursor's ids carry
- * the effort (…-low, …-high, …-max) and speed (…-fast).
+ * The `cursor-agent models` snapshot (2026.11.05-86047df, 2026-11-05): only ids a logged-in listing actually printed.
+ * Family aliases (`sol:latest` etc.) resolve to this snapshot's verified 5.6 ids until a live or cached list has
+ * newer 6.x ids. One entry per family at its usual effort; the live list (server/cursor.ts) has every variant.
+ * Cursor's ids carry the effort (…-low, …-high, …-max) and speed (…-fast).
  */
 export const CURSOR_FALLBACK_MODELS: readonly CursorModel[] = [
   { id: "auto", label: "Auto" },
@@ -180,10 +178,6 @@ export const CURSOR_FALLBACK_MODELS: readonly CursorModel[] = [
   { id: "claude-sonnet-5-5-high", label: "Claude Sonnet 5.5 High" },
   { id: "claude-fable-5-1-high", label: "Claude Fable 5.1 1M" },
   { id: "claude-haiku-5-5-thinking-high", label: "Claude Haiku 5.5 High" },
-  { id: "gpt-6.2-sol-high", label: "GPT-6.2 Sol High" },
-  { id: "gpt-6.2-astra-high", label: "GPT-6.2 Astra High" },
-  { id: "gpt-6.1-terra-high", label: "GPT-6.1 Terra High" },
-  { id: "gpt-6-luna-high", label: "GPT-6 Luna High" },
   { id: "gpt-5.6-sol-high", label: "GPT-5.6 Sol 1M High" },
   { id: "gpt-5.6-terra-high", label: "GPT-5.6 Terra 1M High" },
   { id: "gpt-5.6-luna-high-fast", label: "GPT-5.6 Luna 1M High Fast" },

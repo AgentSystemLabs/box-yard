@@ -205,6 +205,7 @@ describe("Settings › Coordinator", () => {
     expect(model.tagName).toBe("SELECT")
     expect([...model.options].map((o) => o.value)).toEqual(["", ...CODEX_MODEL_SUGGESTIONS])
     expect(document.body.textContent).not.toContain("The Claude model the Coordinator chat runs on. Its quick questions use it too, unless Quick questions below picks one.")
+    expect(document.body.textContent).toContain("Latest always launches GPT-6.2 Sol")
     await choose(model, "gpt-6.1-sol")
 
     await saveSettings()

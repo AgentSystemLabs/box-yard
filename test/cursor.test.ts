@@ -110,7 +110,6 @@ describe("the model a Cursor run gets", () => {
     expect(resolveCursorModel("astra:latest", models)).toBe("astra:latest")
     expect(cursorLatestChoices(CURSOR_FALLBACK_MODELS).map((m) => m.id)).toEqual([
       "sol:latest",
-      "astra:latest",
       "terra:latest",
       "luna:latest",
       "composer:latest",
@@ -119,8 +118,9 @@ describe("the model a Cursor run gets", () => {
       "haiku:latest",
       "fable:latest",
     ])
-    expect(resolveCursorModel("sol:latest", CURSOR_FALLBACK_MODELS)).toBe("gpt-6.2-sol-high")
-    expect(resolveCursorModel("luna:latest", CURSOR_FALLBACK_MODELS)).toBe("gpt-6-luna-high")
+    expect(resolveCursorModel("sol:latest", CURSOR_FALLBACK_MODELS)).toBe("gpt-5.6-sol-high")
+    expect(resolveCursorModel("terra:latest", CURSOR_FALLBACK_MODELS)).toBe("gpt-5.6-terra-high")
+    expect(resolveCursorModel("luna:latest", CURSOR_FALLBACK_MODELS)).toBe("gpt-5.6-luna-high-fast")
   })
 
   it("can't be steered, and doesn't run the Coordinator or Captains", () => {
