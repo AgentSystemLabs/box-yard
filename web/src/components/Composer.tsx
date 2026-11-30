@@ -17,7 +17,7 @@ import { PickButtons, PickConflict, PickMenuItems, PickScope, RunTargetList, Run
 import { ComposerMenuItem, MoreButton, MoreMenu, ToolFolds, useMoreMenu, type MoreDot } from "./ComposerMenu"
 import { foldPlan, inMenu, onRow, toolSlots as bareSlots, type ToolWidth } from "../lib/composerRow"
 import type { Attachment } from "../../../shared/types"
-import { connectionState, useConnectionLive } from "../lib/connection"
+import { connectionState, reconnectNow, useConnectionLive } from "../lib/connection"
 import { SendToMenu, SendToNote, sendToHint, useSendTo } from "./SendToMenu"
 import { ConnectionLine } from "./ConnectionLine"
 import { ComposerTags } from "./ComposerTags"
@@ -185,6 +185,7 @@ export function Composer({
   overflowingRef.current = overflowing
   const [expanded, setExpanded] = useState(false)
   const input = useRef<HTMLTextAreaElement | null>(null)
+  const focusInput = () => input.current?.focus({ preventScroll: true })
   // On a phone, Enter adds a line and the Send button sends. Read once: typing never asks the media query again.
   const [touch] = useState(isTouchDevice)
   const picker = useRef<HTMLInputElement>(null)
@@ -222,8 +223,14 @@ export function Composer({
 
   // Uploads run in the draft store, so they finish (or fail, with Retry) while the box is away.
   const add = (picked: File[]) => attachFiles(key, picked, maxMb)
-  const retry = (fileKey: number) => retryFile(key, fileKey)
-  const remove = (fileKey: number) => removeFile(key, fileKey)
+  const retry = (fileKey: number) => {
+    focusInput()
+    retryFile(key, fileKey)
+  }
+  const remove = (fileKey: number) => {
+    focusInput()
+    removeFile(key, fileKey)
+  }
 
   const uploading = files.some((f) => f.status === "uploading")
   // A failed file holds the send (the tray says so), rather than the message going without it.
@@ -388,7 +395,7 @@ export function Composer({
   const form = useRef<HTMLFormElement>(null)
   const dictation = useDictation({
     root: () => form.current,
-    focus: () => input.current?.focus(),
+    focus: focusInput,
     insert: (text) => {
       const el = input.current
       if (!el) return
@@ -521,7 +528,12 @@ export function Composer({
           </div>,
           panelRef.current,
         )}
-      <ConnectionLine held={held} onSendNow={() => submit(true)} onCancel={() => setHeld(false)} />
+      <ConnectionLine
+        held={held}
+        onSendNow={() => { focusInput(); submit(true) }}
+        onCancel={() => { focusInput(); setHeld(false) }}
+        onRetry={() => { focusInput(); reconnectNow() }}
+      />
       {/* Like the Claude and ChatGPT composers: attachments, then the text at full width, then a row of buttons. */}
       {picks.open && (picks.panel ? <RunTargetPanel picks={picks} returnFocus={() => input.current} /> : <RunTargetList list={picks.list} anchor={boxRef} />)}
       {github.open && <GithubReferenceMenu picker={github} anchor={boxRef} />}
@@ -542,7 +554,7 @@ export function Composer({
       >
         <ComposerAttachments files={files} onRemove={remove} onRetry={retry} />
         <div className="px-1 pt-1.5 empty:hidden">
-          <DictationStatus machine={dictation} />
+          <DictationStatus machine={dictation} onFocusInput={focusInput} />
         </div>
         <div className="relative">
           {/* Centred on the first line: 24px down below 32rem, 20px from there. */}
@@ -664,7 +676,7 @@ export function Composer({
                 <PickButtons picks={picks} className={TOOL} />
               </span>
             )}
-            <MicButton machine={dictation} touch={touch} />
+            <MicButton machine={dictation} touch={touch} onFocusInput={focusInput} />
             {/* A mouse's chips are drawn smaller than their slot, so they keep their gap. */}
             {tools && (
               <span className={cx("flex shrink-0 items-center gap-1 pointer-coarse:gap-0 empty:hidden", toolsMenu ? onRow(firstTool) : null)}>
@@ -685,20 +697,20 @@ export function Composer({
                 aria-pressed={expanded}
                 onClick={() => {
                   setExpanded((on) => !on)
-                  input.current?.focus()
+                  focusInput()
                 }}
               >
                 {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
               </Button>
             )}
             {stop && (
-              <Button type="button" variant="subtle" size="sm" className={TOOL} title={stop.label} aria-label={stop.label} onClick={stop.onStop}>
+              <Button type="button" variant="subtle" size="sm" className={TOOL} title={stop.label} aria-label={stop.label} onClick={() => { focusInput(); stop.onStop() }}>
                 {/* Red, so it doesn't read as one more tool beside Send. */}
                 <Square className="h-3.5 w-3.5 fill-current text-red-300" aria-hidden />
               </Button>
             )}
             {/* With nothing to send it's a plain gray button, not a dimmed gold one; it turns gold once there is. Beside Stop it has no tile, so Stop is the row's one filled button. The fill comes at once: faded in from no tile, the first letter of a draft showed a pale one. */}
-            <Button type="submit" variant="primary" size="sm" className={cx(TOOL, "transition-none! disabled:text-zinc-500! disabled:opacity-100!", stop ? "disabled:bg-transparent!" : "disabled:bg-zinc-800!")} disabled={!canSend} title={sendLabel} aria-label={sendLabel}>
+            <Button type="submit" variant="primary" size="sm" className={cx(TOOL, "transition-none! disabled:text-zinc-500! disabled:opacity-100!", stop ? "disabled:bg-transparent!" : "disabled:bg-zinc-800!")} disabled={!canSend} title={sendLabel} aria-label={sendLabel} onClick={focusInput}>
               <SendIcon className="h-4 w-4" aria-hidden />
             </Button>
           </div>
@@ -746,7 +758,7 @@ export function Composer({
               onClick={() => {
                 more.close()
                 setExpanded((on) => !on)
-                input.current?.focus()
+                focusInput()
               }}
             />
           )}
