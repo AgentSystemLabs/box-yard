@@ -104,7 +104,7 @@ export function SettingsTabs<K extends string>({
         >
           {groups.map((group, i) => (
             <div key={group.label ?? i} role="presentation" className={cx("flex shrink-0 flex-col gap-0.5", i > 0 && "mt-2 border-t border-zinc-800 pt-2")}>
-              {group.label && <div aria-hidden="true" className="px-2 pb-1 text-[11px] font-medium text-zinc-500">{group.label}</div>}
+              {group.label && <div id={`${idPrefix}-group-${i}`} aria-hidden="true" className="px-2 pb-1 text-[11px] font-medium text-zinc-500">{group.label}</div>}
               {group.tabs.map(({ key, label, icon: Icon }) => {
                 const on = key === selected
                 const m = mark(key)
@@ -117,6 +117,7 @@ export function SettingsTabs<K extends string>({
                     data-section={key}
                     aria-selected={on}
                     aria-controls={`${idPrefix}-panel`}
+                    aria-describedby={group.label ? `${idPrefix}-group-${i}` : undefined}
                     tabIndex={on ? 0 : -1}
                     onClick={() => onSelect(key)}
                     className={cx(

@@ -618,7 +618,7 @@ export function SettingsDialog({
               setSearchOpen(false)
             }}
           />
-          {(query || searchOpen) && <button type="button" aria-label={query ? "Clear settings search" : "Close settings search"} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-zinc-400" onClick={closeSearch}><X className="h-4 w-4" /></button>}
+          {(query || searchOpen) && <button type="button" aria-label={query ? "Clear settings search" : "Close settings search"} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg pointer-fine:h-8 pointer-fine:w-8 text-zinc-400" onClick={closeSearch}><X className="h-4 w-4" /></button>}
         </div>
         {searching && <p role="status" className="mt-2 text-xs text-zinc-400">{matches.length} matching {matches.length === 1 ? "field" : "fields"} in {searchCategories.size} {searchCategories.size === 1 ? "category" : "categories"}</p>}
       </div>
@@ -640,7 +640,7 @@ export function SettingsDialog({
             aria-expanded={searchOpen}
             title="Search settings"
             onClick={focusSearch}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-control bg-zinc-900 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg pointer-fine:h-8 pointer-fine:w-8 border border-control bg-zinc-900 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
           >
             <Search aria-hidden="true" className="h-4 w-4" />
           </button>
