@@ -366,7 +366,7 @@ body.resizing iframe {
 .settings-body button { min-width: 44px; }
 .settings-body input, .settings-body select, .settings-body textarea { max-width: 100%; }
 .settings-body [data-settings-category], .settings-body [data-settings-field] { min-width: 0; }
-.settings-searching [data-settings-category] { margin-bottom: 2rem; }
+.settings-searching [data-settings-category] { margin-bottom: 1rem; }
 .settings-searching [data-settings-context], .settings-searching [data-settings-description] { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .settings-body *, .settings-body *::before, .settings-body *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
@@ -379,6 +379,32 @@ body.resizing iframe {
 .settings-dialog > footer > [role=alert] { flex: 1 0 100%; }
 
 .settings-dialog > header button { min-height: 44px; min-width: 44px; }
+
+/* Density belongs to Settings, not every form that shares Field/Select/inputClass. Touch stays 44px at any width. */
+.settings-dialog .form-field > :not(:last-child) { margin-block-end: 0.25rem; }
+@media (pointer: coarse) {
+  .settings-dialog input:not([type=checkbox]):not([type=radio]),
+  .settings-dialog select, .settings-dialog textarea { font-size: 16px; }
+}
+@media (pointer: fine) {
+  .settings-dialog .settings-body input:not([type=checkbox]):not([type=radio]),
+  .settings-dialog .settings-body select,
+  .settings-dialog .settings-body button,
+  .settings-dialog .settings-body label:has(input[type=checkbox]),
+  .settings-dialog .settings-body label:has(input[type=radio]) { min-height: 32px; }
+  .settings-dialog .form-input, .settings-dialog .form-select {
+    padding-block: 0.25rem;
+    padding-left: 0.625rem;
+    font-size: 0.875rem;
+  }
+  .settings-dialog .form-input { padding-right: 0.625rem; }
+  .settings-dialog .settings-search-box { min-height: 32px; }
+  .settings-dialog .settings-search-input { font-size: 0.875rem; }
+  .settings-dialog > header button, .settings-dialog > footer > button { min-height: 32px; }
+  .settings-dialog > header button { min-width: 32px; }
+  .settings-dialog > footer { padding-block: 0.5rem; }
+}
+
 
 /* A summary jump marks its source until the next interaction. No timed fade or motion. */
 [data-chat-highlight] {
