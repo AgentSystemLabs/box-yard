@@ -461,6 +461,7 @@ export function createBoxYard(
     qstash?: QStash | null
     now?: () => number
     github?: TaskManagerDeps["github"]
+    codexModelProbe?: TaskManagerDeps["codexModelProbe"]
     /** Stand-ins for ElevenLabs' HTTP API and OpenAI's Realtime socket (tests). */
     tts?: Pick<TtsOptions, "fetch" | "WebSocket" | "timeoutMs" | "voicesTtlMs">
     /** Stand-ins for the services the setup Test buttons call (tests). GitHub's comes from `github.fetch`. */
@@ -640,7 +641,7 @@ export function createBoxYard(
   const thumbs = new Thumbs()
   // Read the running commit now, before a `git pull` can move HEAD under this process.
   buildInfo()
-  const tasks = new TaskManager({ config: c, store, provider, hub, redis, artifacts, uploads, settings, github: opts.github, gpu, vast, daytona, docker, machines, identities, logins, localMemory: () => machine.memory() })
+  const tasks = new TaskManager({ config: c, store, provider, hub, redis, artifacts, uploads, settings, github: opts.github, codexModelProbe: opts.codexModelProbe, gpu, vast, daytona, docker, machines, identities, logins, localMemory: () => machine.memory() })
   const githubReferences = new GithubReferences({
     project: (id) => store.getProject(id),
     token: opts.github?.token ?? ((id) => c.mock ? null : tasks.githubToken(id) || null),
@@ -659,11 +660,16 @@ export function createBoxYard(
     defaultRunner: (projectId) => (projectId ? store.getProject(projectId)?.runner : null) ?? setup.defaultRunner(),
     harnessModels: async (cli) => {
       const s = settings.get()
-      const [claude, cursor] = await Promise.all([cli === "claude" ? claudeModels.get() : null, cli === "cursor" ? tasks.cursorModels.list() : null])
+      const [claude, cursor, codex] = await Promise.all([
+        cli === "claude" ? claudeModels.get() : null,
+        cli === "cursor" ? tasks.cursorModels.list() : null,
+        cli === "codex" ? tasks.codexModels.get() : null,
+      ])
       return {
         defaults: harnessDefaults(s),
         claude: claude?.models,
         cursor: cursor?.models ?? [],
+        codex: codex?.models,
       }
     },
   }
@@ -2105,6 +2111,9 @@ export function createBoxYard(
   }
   api.get("/agent-settings", (_req, res) => {
     res.json(settings.info())
+  })
+  api.get("/codex/models", async (_req, res) => {
+    res.json(await tasks.codexModels.get())
   })
   // Cursor's models for Settings › Box agents (server/cursor.ts): `cursor-agent models` on this server, cached for
   // hours; `?refresh=1` asks the CLI again. Never fails: the saved list or Box Yard's snapshot stands in, with why.

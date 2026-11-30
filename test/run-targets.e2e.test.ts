@@ -317,17 +317,18 @@ describe('chat "!" harness picks', () => {
 
   it("the Coordinator's create_task gets the picked harness, and a Captain it messages gets the pick too", async () => {
     const r = await start()
+    r.yard.settings.update({ agentCodexModel: "gpt-6-luna", agentCodexEffort: "medium" })
     const p = await call<Project>(r, "POST", "/api/projects", { name: "demo" })
     await call(r, "POST", "/api/chat", { content: "task demo: Picked codex -- build it !codex", agent: "codex" })
     const t = await taskNamed(r, "Picked codex")
-    expect(t.agentCli).toBe("codex")
+    expect(t).toMatchObject({ agentCli: "codex", model: null, effort: null, turnModel: { model: "gpt-6-luna", effort: "medium" } })
     await coordinatorIdle(r)
     expect(sessionPrompts(r, "orchestrator_session")[0]).toContain('[the owner picked the harness for this message: !codex (Codex), agent "codex".')
     expect(r.yard.orchestrator.turnPicks).toEqual({ runsOn: null, agent: null })
 
     await call(r, "POST", "/api/chat", { content: "tell captain demo: task demo: Relayed codex -- go", agent: "codex", runsOn: "box" })
     const relayedTask = await taskNamed(r, "Relayed codex")
-    expect(relayedTask).toMatchObject({ agentCli: "codex", runsOn: "box" })
+    expect(relayedTask).toMatchObject({ agentCli: "codex", runsOn: "box", model: null, effort: null, turnModel: { model: "gpt-6-luna", effort: "medium" } })
     const relayed = (await call<CaptainMessage[]>(r, "GET", `/api/projects/${p.id}/captain/messages`)).find((m) => m.role === "user")!
     expect(relayed.meta).toMatchObject({ source: "coordinator", agent: { value: "codex" }, runsOn: { value: "box" } })
     await captainIdle(r, p)

@@ -88,6 +88,8 @@ Codex tasks also run on [SSH machines](machines.md#codex). Install the CLI as th
 | Compact (task) | Box Yard runs `/compact` | Codex compacts on its own; Settings › Box agents › Auto-compact sets `model_auto_compact_token_limit`. The Compact button refuses |
 | Compact (Coordinator, Captain) | summary, then `/compact` | summary, then the next turn starts a new session from it |
 | Cost | the CLI's `total_cost_usd` | not reported (tokens are) |
+
+**Settings › Box agents › Codex default model and Codex default effort** are available even when the default harness is Claude, Cursor or OpenCode. The Codex pickers use the installed CLI's model catalog. See [Codex model catalog and routing](codex-model-catalog.md).
 | Streaming replies | word by word | a message at a time |
 | Steer (a queued message into the running turn) | written to open stream-json stdin; a successful pipe write does not prove model processing | `turn/steer` scoped to the active native turn; queued → requested → accepted. Input stays locked through turn completion; ambiguous delivery is held for review, never automatically replayed. Acceptance does not prove model processing |
 

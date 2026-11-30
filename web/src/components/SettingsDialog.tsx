@@ -53,7 +53,7 @@ import { Button, LineIcon, NewTabLink, Select, TAP_AREA, cx, inputClass } from "
 import { Loading } from "./Loading"
 import { UpdateRow } from "./UpdateBanner"
 import { BOX_SIZE_SPECS } from "../../../shared/boxSizes"
-import { AGENT_CLIS, AGENT_CLI_LABEL, hasSeparateEffort, MANAGER_CLIS, type AgentCli } from "../../../shared/agentCli"
+import { AGENT_CLIS, AGENT_CLI_LABEL, MANAGER_CLIS, type AgentCli } from "../../../shared/agentCli"
 import { NOTE_BUDGET_LIMITS } from "../../../shared/notes"
 import { PR_COMMENT_MINUTES, prCommentMinutesLabel } from "../../../shared/prComments"
 import { LOCAL_AGENTS_LIMITS, LOCAL_UNSANDBOXED } from "../../../shared/runner"
@@ -1065,42 +1065,52 @@ export function SettingsDialog({
                     >
                       <CursorModelSelect id={fid("acu")} value={s.agentCursorModel} onChange={(v) => set("agentCursorModel", v)} testId="agent-cursor-model" />
                     </Row>
-                  ) : s.agentCli === "codex" ? (
-                    <Row id={fid("acm")} label="Codex model" help="The model tasks on Codex run on, unless the task or its project's Routing YAML entry picks one. Options depend on your Codex account and CLI version." {...row("agentCodexModel")}>
-                      <CodexModelSelect id={fid("acm")} value={s.agentCodexModel} onChange={(v) => set("agentCodexModel", v)} testId="agent-codex-model" />
-                    </Row>
-                  ) : (
+                  ) : s.agentCli === "claude" && (
                     <Row id={fid("am")} label="Model" help="The Claude model each task's agent runs on, unless the task or its project's Routing YAML entry picks one." more="Once saved here or set by an env var, it wins over the YAML's defaults and fallback." {...row("agentModel")}>
                       <ModelPicker id={fid("am")} value={s.agentModel} onChange={(v) => set("agentModel", v)} testId="agent-model" customInputProps={field("agentModel")} />
                     </Row>
                   )}
-                  {hasSeparateEffort(s.agentCli) && (
+                  {s.agentCli === "claude" && (
                     <Row
                       id={fid("ae")}
                       label="Effort"
                       help={
-                        (s.agentCli === "codex" ? s.agentCodexEffort : s.agentEffort) === "orchestrator"
+                        s.agentEffort === "orchestrator"
                           ? "The Coordinator picks an effort in create_task and send_to_task: low for one-command chores, high for real coding."
                           : "Every agent turn uses this effort, unless the task or its project's Routing YAML entry picks one."
                       }
                       more={
-                        (s.agentCli === "codex" ? s.agentCodexEffort : s.agentEffort) === "orchestrator"
+                        s.agentEffort === "orchestrator"
                           ? "Without one, Routing YAML or the harness default applies."
                           : "Once saved here or set by an env var, it wins over the YAML's defaults and fallback."
                       }
-                      {...row(s.agentCli === "codex" ? "agentCodexEffort" : "agentEffort")}
+                      {...row("agentEffort")}
                     >
                       <EffortPicker
                         id={fid("ae")}
-                        cli={s.agentCli}
-                        model={s.agentCli === "codex" ? s.agentCodexModel : s.agentModel}
-                        value={s.agentCli === "codex" ? s.agentCodexEffort : s.agentEffort}
-                        onChange={(v) => set(s.agentCli === "codex" ? "agentCodexEffort" : "agentEffort", v as AgentEffort)}
+                        cli="claude"
+                        model={s.agentModel}
+                        value={s.agentEffort}
+                        onChange={(v) => set("agentEffort", v as AgentEffort)}
                         lead={<option value="orchestrator">Let the Coordinator decide</option>}
                         testId="agent-effort"
                       />
                     </Row>
                   )}
+                  <Row id={fid("acm")} label="Codex default model" help="Used for Codex tasks without a model override, even when your default agent is another harness." {...row("agentCodexModel")}>
+                    <CodexModelSelect id={fid("acm")} value={s.agentCodexModel} onChange={(v) => set("agentCodexModel", v)} testId="agent-codex-model" />
+                  </Row>
+                  <Row id={fid("ace")} label="Codex default effort" help={'Used when you ask to “use Codex” or “use Sol” without picking an effort. A task pin or project routing rule can override it.'} {...row("agentCodexEffort")}>
+                    <EffortPicker
+                      id={fid("ace")}
+                      cli="codex"
+                      model={s.agentCodexModel}
+                      value={s.agentCodexEffort}
+                      onChange={(v) => set("agentCodexEffort", v as AgentEffort)}
+                      lead={<option value="orchestrator">Let the Coordinator decide</option>}
+                      testId={s.agentCli === "codex" ? "agent-effort" : "agent-codex-effort"}
+                    />
+                  </Row>
                   <Row
                     id={fid("arc")}
                     label="Routing YAML"

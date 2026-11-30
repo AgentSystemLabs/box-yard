@@ -14,7 +14,7 @@
 
 import { normalizeLabel, THIS_COMPUTER, type MachineState } from "./machines.js"
 import { RUNNER_LABEL, type Runner } from "./runner.js"
-import { AGENT_CLI_LABEL, AGENT_CLIS, cliForModel, CODEX_MODEL_SUGGESTIONS, isAgentCli, type AgentCli } from "./agentCli.js"
+import { AGENT_CLI_LABEL, AGENT_CLIS, cliForModel, isAgentCli, type AgentCli } from "./agentCli.js"
 import { GPU_PROVIDER_LABEL, GPU_PROVIDERS, type GpuProvider } from "./gpu.js"
 import { gpuChoices, gpuTypesWords } from "./gpuCatalog.js"
 import { BOX_SIZE_ORDER, BOX_SIZE_SPECS, sizeSpecLine } from "./boxSizes.js"
@@ -227,7 +227,7 @@ export interface HarnessSources {
 /** Model names each harness takes, for its second line in the "!" list. */
 export const HARNESS_MODELS: Record<AgentCli, string> = {
   claude: "opus · sonnet · haiku",
-  codex: CODEX_MODEL_SUGGESTIONS.slice(0, 2).join(" · "),
+  codex: "Settings default or a Codex model",
   cursor: "auto · composer · any lab's",
   opencode: "provider/model · optional #variant",
 }
@@ -400,7 +400,7 @@ export interface MessagePicks {
 }
 
 // "use Codex", "with cursor", "run it on Claude Code": words that ask for a harness by name.
-const HARNESS_WORDS = /\b(?:use|using|with|via|on|(?:run|runs|running)(?:\s+(?:it|them))?|switch(?:ed)?\s+to)\s+(?:the\s+)?(claude|codex|cursor|opencode)\b/gi
+const HARNESS_WORDS = /\b(?:use|using|with|via|on|(?:run|runs|running)(?:\s+(?:it|them))?|switch(?:ed)?\s+to)\s+(?:the\s+)?(claude|codex|cursor|opencode|(?:latest\s+)?sol)\b/gi
 // A model id with a version in it ("gpt-6.1-sol", "claude-opus-5-5", "o3"): it names the CLI that runs it.
 const MODEL_WORD = /(?<![\w.-])[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*(?![\w-])/gi
 
@@ -412,7 +412,10 @@ export function harnessesInWords(text: string, placed: Pick<PlacedPick, "start" 
   let plain = text
   for (const p of placed) plain = plain.slice(0, p.start) + " ".repeat(p.end - p.start) + plain.slice(p.end)
   const out = new Set<AgentCli>()
-  for (const m of plain.matchAll(HARNESS_WORDS)) out.add(m[1]!.toLowerCase() as AgentCli)
+  for (const m of plain.matchAll(HARNESS_WORDS)) {
+    const harness = m[1]!.toLowerCase()
+    out.add(harness.endsWith("sol") ? "codex" : harness as AgentCli)
+  }
   // A provider prefix changes who runs gpt/Claude/etc. Don't mistake its bare model suffix for another harness.
   // Ordinary repo/file paths don't themselves name a harness.
   plain = plain.replace(/(?<![\w/.:~-])[A-Za-z0-9_.-]+\/[A-Za-z0-9][^\s,;!?()<>`"'#]*(?:#[A-Za-z0-9_.-]+)?/g, (id) => {

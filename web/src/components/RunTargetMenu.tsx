@@ -25,7 +25,7 @@ import { DismissButton } from "./Modal"
 import { Marked, PickerSheet, groupTogether } from "./PickerSheet"
 import { useAbove } from "../lib/useAbove"
 import { pickerKeyDown } from "../lib/pickerKeys"
-import { useAgentSettings, useCursorModels, useHarnessTargets, useModelCatalog, useProjectRunDefaults, useProjectTargets, useRefreshPicker, useRunTargets } from "../lib/queries"
+import { useAgentSettings, useCodexModels, useCursorModels, useHarnessTargets, useModelCatalog, useProjectRunDefaults, useProjectTargets, useRefreshPicker, useRunTargets } from "../lib/queries"
 import { CURSOR_FALLBACK_MODELS } from "../../../shared/agentCli"
 import { harnessDefaults } from "../../../shared/harnessDefaults"
 import { harnessModelTargets } from "../../../shared/harnessPicks"
@@ -234,11 +234,13 @@ export function useChatPicks({
   const settings = useAgentSettings({ enabled: hasBang }).data?.settings
   const claudeModels = useModelCatalog(hasBang)
   const cursorModels = useCursorModels(hasBang)
+  const codexModels = useCodexModels(hasBang)
   const harnesses = useMemo(() => availableHarnesses && harnessModelTargets(availableHarnesses, {
     defaults: harnessDefaults(settings),
     claude: claudeModels.data?.models,
+    codex: codexModels.data?.models,
     cursor: cursorModels.data?.models ?? CURSOR_FALLBACK_MODELS,
-  }), [availableHarnesses, settings?.agentModel, settings?.agentEffort, settings?.agentCodexModel, settings?.agentCodexEffort, settings?.agentCursorModel, settings?.agentOpencodeModel, claudeModels.data?.models, cursorModels.data?.models])
+  }), [availableHarnesses, settings?.agentModel, settings?.agentEffort, settings?.agentCodexModel, settings?.agentCodexEffort, settings?.agentCursorModel, settings?.agentOpencodeModel, claudeModels.data?.models, codexModels.data?.models, cursorModels.data?.models])
   const projects = useProjectTargets(projectOn)
   const refreshPicker = useRefreshPicker(projectId)
   const bangPlaced = useMemo(() => (hasBang && harnesses ? placedIn(value, harnesses, "!", "agent") : NONE), [hasBang, harnesses, value])

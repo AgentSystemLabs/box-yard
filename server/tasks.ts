@@ -93,7 +93,8 @@ import { NO_SESSION_CONNECTORS, type SessionConnectors } from "./connectors/sess
 import type { SessionRef } from "./connectors/connectors.js"
 import { claudeLoginRef, codexLoginRef, limitsOf, recordLimits, type LoginRef } from "./loginLimits.js"
 import { authorEnv, chooseAuthor, fallbackWarning, GithubAuthors, hostGitScript, parseHostGit, readHostGit, recordAuthorSource, type HostGit, type TurnAuthor } from "./gitAuthor.js"
-import { AGENT_CLI_LABEL, DEFAULT_CODEX_EFFORT, canSteer, cliForModel, codexModel, cursorModel, isOpenCodeModel, isCursorOnlyModel, isOpenAiModel, pinProblem, type AgentCli } from "../shared/agentCli.js"
+import { AGENT_CLI_LABEL, DEFAULT_CODEX_EFFORT, canSteer, cliForModel, codexModel, cursorModel, isCodexSolAlias, isOpenCodeModel, isCursorOnlyModel, isOpenAiModel, pinProblem, type AgentCli } from "../shared/agentCli.js"
+import { CodexModels, type probeCodexModels } from "./codexModels.js"
 import { CursorModels } from "./cursor.js"
 import type { Identities, TurnSigning } from "./identity/identities.js"
 import type { AgentLogins, PickedLogin } from "./agentLogins.js"
@@ -316,6 +317,8 @@ export interface TaskManagerDeps {
   github?: { fetch?: typeof fetch; token?: (projectId: string) => string | null }
   /** Tests: this computer's global git config as a Docker turn's author reads it (default: the server's own). */
   hostGit?: () => Promise<HostGit | null>
+  /** Tests: discover models without running the local Codex CLI. */
+  codexModelProbe?: typeof probeCodexModels
   /** RunPod GPU pods (Runs on: GPU), when this install has the runner. */
   gpu?: GpuRunner | null
   /** Vast.ai GPU instances (Runs on: GPU, for projects on Vast.ai), when this install has the runner. */
@@ -832,6 +835,7 @@ export class TaskManager {
   readonly logins: AgentLogins | null
   /** Cursor's server-side discovery list (Settings › Box agents and inherited routing). Explicit task pins bypass it. */
   readonly cursorModels: CursorModels
+  readonly codexModels: CodexModels
   /**
    * External MCP connectors (docs/connectors.md): the ones an agent's turn gets, and the box wall's key for a project's
    * box connectors. app.ts wires them in; without them no turn gets a connector.
@@ -859,6 +863,7 @@ export class TaskManager {
     this.localMemory = deps.localMemory ?? null
     this.c = deps.config
     this.cursorModels = new CursorModels({ bin: this.c.cursorBin, dataDir: this.c.dataDir, key: () => this.settings.credentials.get("cursorApiKey") })
+    this.codexModels = new CodexModels({ bin: this.c.codexBin, probe: deps.codexModelProbe ?? (this.c.mock ? async () => [] : undefined) })
     this.store = deps.store
     // Before a task's first turn, its details say what that turn will run on, resolved as the turn will be.
     this.store.nextTurnModel = (row) => {
@@ -1420,7 +1425,7 @@ export class TaskManager {
    * project's Agent, else Settings › Box agents › Agent. Explicit continuation can change it later.
    */
   private agentCliFor(input: Pick<NewTask, "agentCli" | "model">, project: Project): AgentCli {
-    return input.agentCli ?? cliForModel(input.model) ?? project.agentCli ?? this.settings.get().agentCli
+    return input.agentCli ?? cliForModel(input.model, (id) => this.codexModels.peek().models.some((m) => m.id === id)) ?? project.agentCli ?? this.settings.get().agentCli
   }
 
   sendInput(
@@ -6405,7 +6410,11 @@ export class TaskManager {
       // The connectors its scope reaches here (docs/connectors.md › Sessions), OAuth tokens refreshed to last 45 minutes.
       const connectors = await perfSpan(taskId, "launch.connectors", () => this.turnConnectors(row, project.id, boxId))
       const taskJson = this.taskJson(row, project, boxId, signing, author, login, connectors)
+      if (taskJson.agent === "codex") await this.codexModels.get()
       const { route, ...agent } = this.agentSettings(row, project)
+      if (taskJson.agent === "codex" && !agent.model && isCodexSolAlias(route.model)) {
+        throw new BadRequestError("The Codex catalog has no versioned Sol model. Choose an exact model or use the Codex settings default.")
+      }
       // A window the project sets by hand is the owner's answer to a CLI that doesn't know the model: that turn starts as it is.
       if (taskJson.agent === "claude" && !windowSetByHand(taskJson.env)) await perfSpan(taskId, "launch.cli", () => this.ensureClaudeCli(boxId, agent.model, taskId))
       if (taskJson.agent === "cursor") await this.ensureCursor(boxId)
@@ -6740,8 +6749,9 @@ export class TaskManager {
     // Codex runs OpenAI models: a Claude model from Settings, routing or the built-in default gives way to the Codex model.
     // And the reverse: an OpenAI model on a Claude Code task gives way to Settings' (or the built-in) Claude model.
     // A Cursor-only model (composer-…, auto) is Cursor's: on Claude Code it gives way the same way.
-    const foreign = (m: string | null | undefined) => isOpenAiModel(m) || isCursorOnlyModel(m) || isOpenCodeModel(m)
-    const model = codex ? codexModel(route.model, s.agentCodexModel) : foreign(route.model) ? (foreign(s.agentModel) ? DEFAULT_MODEL : s.agentModel) : route.model
+    const models = this.codexModels.peek().models
+    const foreign = (m: string | null | undefined) => isOpenAiModel(m) || isCursorOnlyModel(m) || isOpenCodeModel(m) || models.some((entry) => entry.id === m)
+    const model = codex ? codexModel(route.model, s.agentCodexModel, models) : foreign(route.model) ? (foreign(s.agentModel) ? DEFAULT_MODEL : s.agentModel) : route.model
     return { model, effort: route.effort, autocompact: autocompactFlag(s.agentAutoCompact, row.context_window), route }
   }
 

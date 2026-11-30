@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto"
 import type { Server } from "node:http"
 import { createBoxYard, type BoxYard } from "../server/app.js"
 import type { Project, Task, TaskMessage } from "../shared/types.js"
+import type { CodexModelCatalog } from "../shared/agentCli.js"
 import { freePort, testConfig, tmpDir, waitFor } from "./helpers.js"
 
 // Task agents on Codex (docs/codex.md), through runner/box-runner.mjs and scripts/fake-codex.mjs: the CLI a task keeps,
@@ -34,9 +35,9 @@ afterEach(async () => {
   }
 })
 
-async function start(credentials: { codexAuthFile?: string } = {}): Promise<Running> {
+async function start(credentials: { codexAuthFile?: string } = {}, opts: Pick<NonNullable<Parameters<typeof createBoxYard>[1]>, "codexModelProbe"> = {}): Promise<Running> {
   const port = await freePort()
-  const yard = createBoxYard(testConfig({ port, claudeOauthToken: "global-claude-oauth", ...credentials }), { webDir: "/nonexistent" })
+  const yard = createBoxYard(testConfig({ port, claudeOauthToken: "global-claude-oauth", ...credentials }), { webDir: "/nonexistent", ...opts })
   const server = await new Promise<Server>((resolve) => {
     const s = yard.app.listen(port, "127.0.0.1", () => resolve(s))
   })
@@ -62,6 +63,27 @@ const login = (refreshed: string, token = "rt_first_000000000000") =>
   JSON.stringify({ auth_mode: "chatgpt", OPENAI_API_KEY: null, tokens: { id_token: "id_000000000000", access_token: "at_000000000000", refresh_token: token, account_id: "acct-1" }, last_refresh: refreshed })
 
 describe("task agents on Codex", () => {
+  it("shares the discovered catalog with the API and resolves shorthand at launch without changing Settings defaults", async () => {
+    const models = [
+      { id: "gpt-6.1-sol", label: "Sol", efforts: ["high" as const] },
+      { id: "gpt-6.2-sol", label: "New Sol", efforts: ["high" as const], isDefault: true, defaultEffort: "high" as const },
+    ]
+    let probes = 0
+    const r = await start({}, { codexModelProbe: async () => { probes++; return models } })
+    const loaded = await r.call<CodexModelCatalog>("GET", "/api/codex/models")
+    expect(loaded).toMatchObject({ source: "cli", models })
+    r.yard.settings.update({ agentCli: "claude", agentEffort: "low", agentCodexModel: "gpt-6.1-sol", agentCodexEffort: "high" })
+    const p = await r.call<Project>("POST", "/api/projects", { name: "catalog routing" })
+    const defaults = await r.call<Task>("POST", "/api/tasks", { projectId: p.id, title: "Codex default", prompt: "Say hi", agentCli: "codex" })
+    await resting(r, defaults.id)
+    const latest = await r.call<Task>("POST", "/api/tasks", { projectId: p.id, title: "Latest Sol", prompt: "Say hi", model: "sol" })
+    await resting(r, latest.id)
+    expect(runs()[0]).toMatchObject({ model: "gpt-6.1-sol", config: { model_reasoning_effort: "high" } })
+    expect(runs()[1]).toMatchObject({ model: "gpt-6.2-sol", config: { model_reasoning_effort: "high" } })
+    expect(r.yard.store.getTask(latest.id)).toMatchObject({ agentCli: "codex", model: "sol", effort: null })
+    expect(probes).toBe(1)
+  })
+
   it("keeps legacy CLI-default/effort choices and gives project routing priority", async () => {
     const r = await start()
     r.yard.store.setKv("settings", JSON.stringify({ agentCodexModel: "", agentEffort: "low" }))
