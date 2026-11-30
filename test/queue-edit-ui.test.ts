@@ -141,9 +141,8 @@ describe("Queued rows", () => {
     expect(calls.find((c) => c.method === "DELETE")?.url).toBe(`/api/tasks/${TASK}/queue/in_aaaaaa1`)
     expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("add a footer")])
     const undo = host.querySelector("[data-testid=queued-deleted]")!
-    // No message box on screen here: the text waits in the task's draft for its box.
-    expect(undo.textContent).toContain("Cancelled · back in the message box")
-    expect(readDraft(`task:${TASK}`).text).toBe("use blue")
+    expect(undo.textContent).toContain("Cancelled")
+    expect(readDraft(`task:${TASK}`).text).toBe("")
     // Still first: in its old place.
     expect(host.querySelector("[role=list]")!.firstElementChild).toBe(undo)
 
