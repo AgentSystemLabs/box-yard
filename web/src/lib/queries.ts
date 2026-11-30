@@ -27,7 +27,7 @@ import { GPU_POD_NOUN, gpuBoxProvider } from "../../../shared/gpu"
 import type { DockerImageBuild, DockerStatus, ProjectDocker } from "../../../shared/docker"
 import type { MachineSettings, MachineStatus, MachinesStatus } from "../../../shared/machines"
 import type { DefaultProvider, Runner } from "../../../shared/runner"
-import { AGENT_CLI_LABEL, DEFAULT_AGENT_CLI, canSteer, type AgentCli, type CursorModelList } from "../../../shared/agentCli"
+import { AGENT_CLI_LABEL, DEFAULT_AGENT_CLI, canSteer, type AgentCli, type CodexModelCatalog, type CursorModelList } from "../../../shared/agentCli"
 import type { TaskContinuation } from "../../../shared/taskContinuation"
 import type { ProjectColor } from "../../../shared/projectColors"
 import { setTtsInfo } from "./tts"
@@ -120,6 +120,7 @@ export const keys = {
   setupRepos: ["setup-repos"] as const,
   /** Cursor's models as its CLI lists them on the server (GET /api/cursor/models), for Settings › Box agents. */
   cursorModels: ["cursor-models"] as const,
+  codexModels: ["codex-models"] as const,
   notifications: ["notifications"] as const,
   usage: ["usage"] as const,
   /** Each login's subscription limits (GET /api/limits); the "limits" event refetches it. */
@@ -788,6 +789,16 @@ const harnessTargetsQuery = (projectId: string | null, runsOn: string | null) =>
  */
 export function useCursorModels(enabled = true) {
   return useQuery({ queryKey: keys.cursorModels, queryFn: () => api<CursorModelList>("/api/cursor/models"), enabled, staleTime: 10 * 60_000, retry: false })
+}
+
+export function useCodexModels(enabled = true) {
+  return useQuery({
+    queryKey: keys.codexModels,
+    queryFn: () => api<CodexModelCatalog>("/api/codex/models"),
+    enabled,
+    staleTime: ({ state }) => state.data?.source === "cli" ? 10 * 60_000 : 60_000,
+    retry: false,
+  })
 }
 
 /** Ask the server's CLI for Cursor's list again now (Settings' Refresh). */
