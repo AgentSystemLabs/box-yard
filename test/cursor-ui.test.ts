@@ -189,6 +189,7 @@ describe("Settings › Credentials › Cursor", () => {
 
   it("takes the Cursor API key in a masked secret field, tests it unsaved, and saves it with the dialog", async () => {
     settings("credentials")
+    await choose(document.querySelector<HTMLSelectElement>('[data-testid="credential-harness"]')!, "cursor")
     expect($("cursor-credentials-intro")!.textContent).toContain("Only for agents set to run on Cursor")
     expect(document.body.textContent).toContain("Integrations › User API Keys")
     const input = field().querySelector("input")!

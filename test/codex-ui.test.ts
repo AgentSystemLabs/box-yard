@@ -352,6 +352,7 @@ describe("Settings › Credentials › Codex", () => {
 
   it("takes the ChatGPT login as a pasted auth.json in a text box, and the API key in a masked secret field", async () => {
     settings("credentials")
+    await choose(document.querySelector<HTMLSelectElement>('[data-testid="credential-harness"]')!, "codex")
     const text = document.body.textContent!
     expect(text).toContain("Codex ChatGPT login")
     expect(text).toContain("OpenAI API key for Codex")
@@ -380,9 +381,10 @@ describe("Settings › Credentials › Codex", () => {
     expect(field("codexAuthJson").querySelector("[data-key-masked]")).not.toBeNull()
   })
 
-  it("says the ChatGPT login wins when both are set, and when the Coordinator needs one", () => {
+  it("says the ChatGPT login wins when both are set, and when the Coordinator needs one", async () => {
     qc.setQueryData(keys.setup, setup({ codexAuthJson: saved, codexApiKey: saved }, true))
     settings("credentials")
+    await choose(document.querySelector<HTMLSelectElement>('[data-testid="credential-harness"]')!, "codex")
     expect($("codex-both")!.textContent).toBe("Both are set, so Codex uses the ChatGPT login.")
     expect($("codex-credentials-intro")!.textContent).toContain("The Coordinator runs on Codex")
   })
