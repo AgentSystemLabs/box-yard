@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// Taking back a message sent to a task's agent: Stop in the box ends the turn that's running, and Cancel on a queued
-// message (one waiting for the agent's next turn, or for a slot) puts its text back in the box to edit.
+// Stop ends the running turn. Cancel removes a queued message while preserving the task's draft.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, createElement, createRef } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -10,7 +9,7 @@ import { TaskQueue } from "../web/src/components/QueuedMessages.js"
 import { keys } from "../web/src/lib/queries.js"
 import { currentToasts as toasts, dismiss } from "../web/src/lib/toast.js"
 import type { Project, QueuedMessage, Task } from "../shared/types.js"
-import { resetDrafts } from "../web/src/lib/composerDraft.js"
+import { resetDrafts, setDraftFiles, uploadedFile } from "../web/src/lib/composerDraft.js"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -137,34 +136,46 @@ describe("Task chat: Stop in the box", () => {
 })
 
 describe("Task chat: Cancel a queued message", () => {
-  it("puts its text back in the box, ahead of the draft; Undo queues it again and takes it out", async () => {
+  it("preserves a draft and its file; Undo restores the queued text and file", async () => {
+    const queuedMessage = queued("use the blue button", {
+      attachments: [{ id: "file_example1", name: "queued.txt", size: 128, mime: "text/plain" }],
+    })
+    const draftFile = { id: "file_example2", name: "draft.txt", size: 256, mime: "text/plain" }
+    server = [queuedMessage]
+    setDraftFiles(`task:${TASK}`, [uploadedFile(draftFile)])
     render(task())
     await settle()
+    expect(host.querySelector("[data-testid=queued-message]")!.textContent).toContain("queued.txt")
     type("and the footer")
     await click(byLabel("Cancel queued message"))
     expect(calls).toContainEqual({ method: "DELETE", url: `/api/tasks/${TASK}/queue/in_takeback1` })
-    expect(box().value).toBe("use the blue button\n\nand the footer")
-    expect(document.activeElement).toBe(box())
-    expect(box().selectionStart).toBe("use the blue button".length)
+    expect(box().value).toBe("and the footer")
+    expect(byLabel("Remove draft.txt")).not.toBeNull()
+    expect(host.textContent).not.toContain("queued.txt")
     expect(host.querySelector("[data-testid=queued-message]")).toBeNull()
-    expect(host.querySelector("[data-testid=queued-deleted]")!.textContent).toContain("Cancelled · back in the message box")
+    expect(host.querySelector("[data-testid=queued-deleted]")!.textContent).toContain("Cancelled")
 
-    server = [queued("use the blue button")]
+    server = [queuedMessage]
     await click(byText("Undo"))
     expect(calls).toContainEqual({ method: "POST", url: `/api/tasks/${TASK}/queue/in_takeback1/restore` })
     expect(box().value).toBe("and the footer")
-    expect(host.querySelectorAll("[data-testid=queued-message]")).toHaveLength(1)
+    expect(byLabel("Remove draft.txt")).not.toBeNull()
+    expect(byLabel("Remove queued.txt")).toBeNull()
+    const restored = host.querySelector("[data-testid=queued-message]")!
+    expect(restored.textContent).toContain(queuedMessage.text)
+    expect(restored.textContent).toContain("queued.txt")
   })
 
-  it("takes back a message waiting for a slot (the task hasn't started it) the same way", async () => {
+  it("cancels a message waiting for a slot and leaves an empty draft empty", async () => {
     render(task({ status: "queued" }))
     await settle()
     await click(byLabel("Cancel queued message"))
-    expect(box().value).toBe("use the blue button")
+    expect(box().value).toBe("")
+    expect(host.querySelector("[data-testid=queued-message]")).toBeNull()
     expect(calls.some((c) => c.method === "DELETE")).toBe(true)
   })
 
-  it("Undo leaves the box alone once it was edited", async () => {
+  it("Undo preserves text typed after cancellation", async () => {
     render(task())
     await settle()
     await click(byLabel("Cancel queued message"))
@@ -174,7 +185,7 @@ describe("Task chat: Cancel a queued message", () => {
     expect(box().value).toBe("use the green button")
   })
 
-  it("a cancel the server refuses (already delivered) keeps the message queued and takes the text out of the box", async () => {
+  it("a refused cancel rolls back the queue and preserves the draft", async () => {
     deleteStatus = 409
     render(task())
     await settle()

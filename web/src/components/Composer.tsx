@@ -11,8 +11,7 @@ import { chordLabel, sendToChord } from "../lib/shortcuts"
 import { useDictation } from "../lib/useDictation"
 import { primeSendSound } from "../lib/sendSound"
 import { browseStep, readHistory, rememberPrompt, type Browse } from "../lib/promptHistory"
-import { attachFiles, draftAttachments, EMPTY_DRAFT, prependDraft, readDraft, releaseFiles, removeFile, retryFile, setDraftFiles, setDraftText, useDraft, useDraftKey, writeDraft } from "../lib/composerDraft"
-import { registerTakeBack, type TakeBackBox } from "../lib/takeBack"
+import { attachFiles, draftAttachments, EMPTY_DRAFT, readDraft, releaseFiles, removeFile, retryFile, setDraftFiles, setDraftText, useDraft, useDraftKey, writeDraft } from "../lib/composerDraft"
 import { PickButtons, PickConflict, PickMenuItems, PickScope, RunTargetList, RunTargetPanel, useChatPicks, type ChatPicks } from "./RunTargetMenu"
 import { ComposerMenuItem, MoreButton, MoreMenu, ToolFolds, useMoreMenu, type MoreDot } from "./ComposerMenu"
 import { foldPlan, inMenu, onRow, toolSlots as bareSlots, type ToolWidth } from "../lib/composerRow"
@@ -71,8 +70,7 @@ const NO_TAGS: TextTag[] = []
  * If it returns the send's promise, a failed send puts the text and files back (focus
  * never left), and a successful one on a touch device blurs the box to close the keyboard.
  * While the server's live stream is down, a send stays in the box and goes once it's back (ConnectionLine).
- * With a `historyKey`, Up in the empty box shows the prompts sent from it (lib/promptHistory.ts), and a queued
- * message's Cancel puts the message back in its draft (lib/takeBack.ts).
+ * With a `historyKey`, Up in the empty box shows the prompts sent from it (lib/promptHistory.ts).
  * With `stop` (a turn is running), a Stop button before Send ends that turn.
  * With `runTargets` (the Coordinator's and Captains' chats), "@" and "!" open the lists of where tasks run and which
  * harness runs them, and in the Coordinator's "%" the list of projects; the Where, Harness and Project buttons in the
@@ -426,25 +424,6 @@ export function Composer({
     }),
     [],
   )
-
-  // A queued message Cody cancels comes back here (lib/takeBack.ts), ahead of any draft, with its files.
-  const take = useRef<TakeBackBox["take"]>(null!)
-  take.current = (text, attachments) => {
-    // Undo puts the box back as it was, unless Cody has changed it since.
-    let undo!: () => void
-    flushSync(() => {
-      undo = prependDraft(keyRef.current, text, attachments)
-    })
-    const el = input.current
-    el?.focus()
-    el?.setSelectionRange(text.length, text.length)
-    return undo
-  }
-  const targeted = Boolean(draftKey ?? historyKey)
-  useEffect(() => {
-    if (!targeted) return
-    return registerTakeBack(key, { panel: () => panelRef.current, take: (text, attachments) => take.current(text, attachments) })
-  }, [key, targeted, panelRef])
 
   const onPaste = (e: ClipboardEvent) => {
     if (!allowFiles) return

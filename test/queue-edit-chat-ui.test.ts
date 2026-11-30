@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Queued messages in the Coordinator chat and the Captain tab: Edit swaps the bubble for an editor in place,
-// Cancel takes it back into the message box with an Undo toast, and a refused change (already delivered) rolls back
+// Cancel removes it with an Undo toast, and a refused change (already delivered) rolls back
 // with a clear message. While a turn runs, Stop in the box ends it, and the chat shows it stopped from the click.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, createElement } from "react"
@@ -155,16 +155,17 @@ describe("Captain tab: queued messages", () => {
     expect(inbound().at(-1)!.textContent).toContain("also check the docs")
   })
 
-  it("Cancel takes it back into the box, ahead of the draft; Undo queues it again and takes it out", async () => {
-    renderCaptain([first, queued])
-    typeInto(messageBox(), "and the README")
+  it.each(["", "and the README"])("Cancel and Undo preserve the draft %j when the queued message has an attachment", async (draft) => {
+    const withFile = { ...queued, meta: { ...queued.meta, attachments: [{ id: "file_example1", name: "review.txt", size: 128, mime: "text/plain" }] } }
+    renderCaptain([first, withFile])
+    expect(inbound().at(-1)!.textContent).toContain("review.txt")
+    if (draft) typeInto(messageBox(), draft)
     await click(button("Cancel queued message"))
     expect(calls.find((c) => c.method === "DELETE")?.path).toBe(`/api/projects/${project.id}/captain/messages/cap_queued0001`)
     expect(inbound()).toHaveLength(1)
-    expect(messageBox().value).toBe("also check the docs\n\nand the README")
-    expect(document.activeElement).toBe(messageBox())
+    expect(messageBox().value).toBe(draft)
+    expect(host.textContent).not.toContain("review.txt")
     const t = toasts().find((x) => x.title === "Message cancelled")!
-    expect(t.body).toBe("It's back in the message box.")
     expect(t.action?.label).toBe("Undo")
     act(() => t.action!.onClick())
     await flush()
@@ -172,10 +173,11 @@ describe("Captain tab: queued messages", () => {
     expect(calls.filter((c) => c.method === "POST" && !c.path.endsWith("/captain/warm")).map((c) => c.path)).toEqual([`/api/projects/${project.id}/captain/messages/cap_queued0001/restore`])
     expect(inbound()).toHaveLength(2)
     expect(inbound().at(-1)!.querySelector("[data-testid=queued-label]")).not.toBeNull()
-    expect(messageBox().value).toBe("and the README")
+    expect(inbound().at(-1)!.textContent).toContain("review.txt")
+    expect(messageBox().value).toBe(draft)
   })
 
-  it("a refused cancel (already delivered) keeps it queued and takes the text out of the box again", async () => {
+  it("a refused cancel rolls back the queue and preserves the draft", async () => {
     reply = (method) => (method === "DELETE" ? { status: 409, data: { error: "That message was already delivered to the Captain, so it can't be changed." } } : null)
     renderCaptain([first, queued])
     await click(button("Cancel queued message"))
@@ -272,8 +274,7 @@ describe("Coordinator chat: queued messages", () => {
     await click(button("Cancel queued message", panel()))
     expect(calls.find((c) => c.method === "DELETE")?.path).toBe("/api/chat/messages/chat_queued001")
     expect(panel().querySelector("[data-testid=queued-label]")).toBeNull()
-    // Back in the Coordinator's box, to fix and send again.
-    expect(messageBox(panel()).value).toBe("k it works perfect, ship it")
+    expect(messageBox(panel()).value).toBe("")
     act(() => toasts().find((x) => x.title === "Message cancelled")!.action!.onClick())
     await flush()
     expect(calls.find((c) => c.method === "POST")?.path).toBe("/api/chat/messages/chat_queued001/restore")
