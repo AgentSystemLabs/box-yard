@@ -734,6 +734,7 @@ describe("the Coordinator row's settings button", () => {
     act(() => void qc.setQueryData(keys.coordinatorEnv, { keys: ["CLAUDE_CODE_OAUTH_TOKEN"], claudeLogin: "CLAUDE_CODE_OAUTH_TOKEN" }))
     if (width < 1000) click(document.querySelector("button[aria-label^='Projects and tasks']")!)
     const gear = button(coordinatorRow(), "Coordinator settings")
+    expect(coordinatorRow().lastElementChild).toBe(gear)
     // Drawn as a project row's: the same icon and tool button, 44px to a finger, in the row beside its name.
     const projectGear = button(section("box-yard")!, "box-yard project settings")
     // Its ink is a step brighter on the selected row's fill, as a selected project's is.
