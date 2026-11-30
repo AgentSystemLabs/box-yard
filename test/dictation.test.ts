@@ -259,6 +259,18 @@ describe("DictationMachine", () => {
     expect(send).toHaveBeenCalledOnce()
   })
 
+  it("keeps a pending send when Enter stops a held press before release", () => {
+    const { m, send, rec, tick } = setup()
+    m.press()
+    tick(TAP_MS + 1)
+    m.stopAndSend()
+    m.release()
+    expect(rec().stopped).toBe(1)
+    expect(send).not.toHaveBeenCalled()
+    rec().end()
+    expect(send).toHaveBeenCalledOnce()
+  })
+
   // iOS sometimes never sends `end` after stop() (a home-screen app thawed mid-session). Stuck in "stopping",
   // Send, Enter and the mic all did nothing until the app was force-closed.
   it("gives up waiting for the end after STOP_TIMEOUT_MS: keeps the words, sends if asked, and listens again", () => {

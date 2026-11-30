@@ -85,7 +85,14 @@ describe("settings problems", () => {
   })
 
   it("map to the sections that hold them, for the nav", () => {
-    expect([...problemSections({ maxBoxes: "x", "budget.dailyUsd": "x", "orchestratorRelay.model": "x", ownerName: "x" })].sort()).toEqual(["agents", "costs", "limits", "orchestrator"])
+    expect([...problemSections({
+      maxBoxes: "x",
+      "budget.dailyUsd": "x",
+      "orchestratorRelay.model": "x",
+      captainModel: "x",
+      subtaskMaxDepth: "x",
+      ownerName: "x",
+    })].sort()).toEqual(["agents", "captains", "costs", "limits", "orchestrator", "shared"])
   })
 })
 

@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, createElement, createRef } from "react"
+import { act, createElement, useRef, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Composer } from "../web/src/components/Composer.js"
+import { Modal } from "../web/src/components/Modal.js"
+import { resetDrafts } from "../web/src/lib/composerDraft.js"
 import type { RecognitionLike } from "../web/src/lib/dictation.js"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -18,10 +20,13 @@ class FakeRecognition implements RecognitionLike {
   onend: RecognitionLike["onend"] = null
   stopped = 0
   aborted = 0
+  focusedAtStart: Element | null = null
   constructor() {
     FakeRecognition.all.push(this)
   }
-  start() {}
+  start() {
+    this.focusedAtStart = document.activeElement
+  }
   stop() {
     this.stopped++
   }
@@ -40,7 +45,20 @@ let root: Root
 let host: HTMLElement
 const onSubmit = vi.fn()
 
+function Chat() {
+  const panel = useRef<HTMLElement>(null)
+  const [settings, setSettings] = useState(false)
+  return createElement(
+    "section",
+    { ref: panel },
+    createElement("button", { onClick: () => setSettings(true) }, "Settings"),
+    settings && createElement(Modal, { title: "Settings", onClose: () => setSettings(false), children: "Example settings" }),
+    createElement(Composer, { onSubmit, placeholder: "Ask", panelRef: panel }),
+  )
+}
+
 beforeEach(() => {
+  resetDrafts()
   FakeRecognition.all = []
   onSubmit.mockReset()
   localStorage.clear()
@@ -50,17 +68,8 @@ beforeEach(() => {
   host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
-  const panel = createRef<HTMLElement>()
   const qc = new QueryClient()
-  act(() =>
-    root.render(
-      createElement(
-        QueryClientProvider,
-        { client: qc },
-        createElement("section", { ref: panel }, createElement(Composer, { onSubmit, placeholder: "Ask", panelRef: panel })),
-      ),
-    ),
-  )
+  act(() => root.render(createElement(QueryClientProvider, { client: qc }, createElement(Chat))))
 })
 
 afterEach(() => {
@@ -81,6 +90,10 @@ function type(text: string, caret = text.length) {
   textarea().setSelectionRange(caret, caret)
 }
 const keyClick = () => act(() => void mic().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })))
+const pointer = (type: "pointerdown" | "pointerup") =>
+  act(() => mic().dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0 })))
+const press = (key: string) =>
+  act(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })))
 
 describe("Composer dictation", () => {
   it("shows the mic next to the paperclip when recognition exists", () => {
@@ -105,17 +118,44 @@ describe("Composer dictation", () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it("Enter while listening stops, waits for the last words, then sends everything", () => {
-    type("deploy")
-    keyClick()
+  it.each(["listening", "finishing", "done"])("takes focus from the Settings opener and sends once with Enter while dictation is %s", (phase) => {
+    const settings = host.querySelector("button")!
+    settings.focus()
+    act(() => settings.click())
+    expect(document.querySelector("[role=dialog]")?.contains(document.activeElement)).toBe(true)
+    press("Escape")
+    expect(document.activeElement).toBe(settings)
+
+    pointer("pointerdown")
+    expect(document.activeElement).toBe(textarea())
     const rec = FakeRecognition.all[0]!
-    act(() => void textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })))
+    expect(rec.focusedAtStart).toBe(textarea())
+    pointer("pointerup")
+    rec.say("deploy", true)
+    if (phase !== "listening") {
+      pointer("pointerdown")
+      pointer("pointerup")
+    }
+    if (phase !== "done") {
+      press("Enter")
+      press("Enter")
+      expect(onSubmit).not.toHaveBeenCalled()
+    }
     expect(rec.stopped).toBe(1)
-    expect(onSubmit).not.toHaveBeenCalled()
     rec.say("to staging", true)
     rec.end()
-    expect(onSubmit).toHaveBeenCalledWith("deploy to staging", [])
+    if (phase === "done") press("Enter")
+    press("Enter")
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Deploy to staging", [])
     expect(textarea().value).toBe("")
+    expect(document.querySelector("[role=dialog]")).toBeNull()
+  })
+
+  it("keeps the mic keyboard-focusable and moves focus into the draft on activation", () => {
+    mic().focus()
+    expect(document.activeElement).toBe(mic())
+    keyClick()
+    expect(FakeRecognition.all[0]?.focusedAtStart).toBe(textarea())
   })
 
   it("explains a blocked microphone", () => {

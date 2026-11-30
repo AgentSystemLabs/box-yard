@@ -129,6 +129,7 @@ describe("OpenCode across task settings and creation", () => {
 
   it("holds API login JSON as a credential draft until Save and masks the saved value", async () => {
     settings("credentials")
+    await choose(document.querySelector<HTMLSelectElement>('[data-testid="credential-harness"]')!, "opencode")
     const field = document.querySelector<HTMLElement>("[data-credential=opencodeAuthJson]")!
     const input = field.querySelector("textarea")!
     const value = JSON.stringify({ example: { type: "api", key: "example-api-fixture" } })

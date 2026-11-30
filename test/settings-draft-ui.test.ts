@@ -266,12 +266,12 @@ describe("Settings drafts", () => {
     section = "voice"
     render()
     await click(radio("openai"))
-    await click(document.querySelector("[data-section=orchestrator]"))
+    await click(document.querySelector("[data-section=projects]"))
     act(() => (document.querySelector("[data-testid=notes-retro]") as HTMLInputElement).click())
     await settle()
     expect(unsaved()).toBe("2 unsaved changes")
     expect(navDot("voice")).toBe(true)
-    expect(navDot("orchestrator")).toBe(true)
+    expect(navDot("projects")).toBe(true)
     await click(document.querySelector("[data-section=voice]"))
     expect(radio("openai").getAttribute("aria-checked")).toBe("true")
     expect(writes()).toEqual([])
@@ -282,8 +282,8 @@ describe("Settings drafts", () => {
     expect(saveButton().disabled).toBe(true)
   })
 
-  it("the Coordinator's PR merge settings (Done when its PR merges, Close the issues it names) wait for Save", async () => {
-    section = "orchestrator"
+  it("the task PR merge settings (Done when its PR merges, Close the issues it names) wait for Save", async () => {
+    section = "agents"
     render()
     const auto = document.querySelector<HTMLInputElement>("[data-testid=auto-done-on-merge]")!
     const issues = document.querySelector<HTMLInputElement>("[data-testid=close-issues-on-merge]")!
@@ -335,6 +335,56 @@ const key = (value: string, extra: KeyboardEventInit = {}) => {
   act(() => document.activeElement!.dispatchEvent(event))
   return event
 }
+
+describe("Credentials harnesses", () => {
+  it("keeps credential drafts and in-flight login tests when switching harnesses", async () => {
+    section = "credentials"
+    seedSearchPanels(qc)
+    const login = { id: "lgn_example", label: "Example subscription", harness: "claude", source: "added", readable: true, state: "auth_failed" }
+    qc.setQueryData(keys.logins, [login])
+    const fetch = globalThis.fetch
+    let finishLoginTest!: (response: Response) => void
+    const loginTest = new Promise<Response>((resolve) => { finishLoginTest = resolve })
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => url === "/api/logins/lgn_example/test" ? loginTest : fetch(url, init))
+    render()
+    const picker = document.querySelector<HTMLSelectElement>('[data-testid="credential-harness"]')!
+    const choose = async (value: string) => {
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(picker, value)
+        picker.dispatchEvent(new Event("change", { bubbles: true }))
+      })
+      await settle()
+    }
+    const field = (key: string) => document.querySelector<HTMLElement>(`[data-credential=${key}]`)!
+    const loginRow = document.querySelector<HTMLElement>("[data-login=lgn_example]")!
+    expect([...picker.options].map((o) => o.textContent)).toEqual(["Claude Code", "Codex", "Cursor", "OpenCode"])
+    expect(visible(loginRow)).toBe(true)
+    expect(loginRow.textContent).toContain("Signed out")
+    const token = field("claudeOauthToken").querySelector<HTMLInputElement>("input[data-secret]")!
+    await typeInput(token, "example-subscription-token")
+    await click([...loginRow.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Test"))
+    await choose("codex")
+    expect(visible(loginRow)).toBe(false)
+    expect(visible(field("codexAuthJson"))).toBe(true)
+    expect(visible(field("githubToken"))).toBe(true)
+    expect(unsaved()).toBe("1 unsaved change")
+    expect(writes()).toEqual([])
+
+    finishLoginTest(Response.json({ ok: true, text: "Example login accepted", login: { ...login, state: "ok" } }))
+    await settle()
+    await choose("claude")
+    expect(visible(loginRow)).toBe(true)
+    expect(loginRow.textContent).toContain("Example login accepted")
+    expect(loginRow.textContent).not.toContain("Signed out")
+    expect(field("claudeOauthToken").querySelector("input")).toBe(token)
+    expect(token.value).toBe("example-subscription-token")
+    await choose("opencode")
+    await click(saveButton())
+    expect(writes()).toEqual([{ method: "PUT", url: "/api/setup/credentials", body: { claudeOauthToken: "example-subscription-token" } }])
+    await choose("claude")
+    expect(field("claudeOauthToken").querySelector("[data-key-masked]")).not.toBeNull()
+  })
+})
 
 describe("Settings search", () => {
   beforeEach(() => seedSearchPanels(qc))
@@ -451,7 +501,7 @@ describe("Settings search", () => {
   })
 
   it("document shortcuts prevent the window palette, preserve slashes while typing, and clear on first Escape", async () => {
-    section = "orchestrator"
+    section = "projects"
     render()
     const seen: boolean[] = []
     const palette = (e: KeyboardEvent) => { if (e.key === "/") seen.push(e.defaultPrevented) }
@@ -480,7 +530,7 @@ describe("Settings search", () => {
   })
 
   it("Escape clears before asking about unsaved drafts", async () => {
-    section = "orchestrator"
+    section = "projects"
     render()
     await typeInput(document.querySelector<HTMLInputElement>('[data-settings-field][data-settings-label="Max notes"] input')!, "9")
     await search("max notes")
@@ -663,27 +713,19 @@ describe("Settings search", () => {
   })
 
   it("groups the category dropdown, crosses dividers with arrow keys and finds provider fields by group", async () => {
-    section = "agents"
-    seedSearchPanels(qc)
+    section = "orchestrator"
     render()
     const nav = document.querySelector<HTMLSelectElement>('[aria-label="Settings category"]')!
-    expect([...nav.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Everyday", "Boxes & runners", "Integrations", "App"])
-    expect([...nav.options].slice(0, 4).map((o) => o.value)).toEqual(["agents", "limits", "orchestrator", "projects"])
+    expect([...nav.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Roles", "Everyday", "Boxes & runners", "Integrations", "App"])
+    expect([...nav.options].slice(0, 4).map((o) => o.textContent)).toEqual(["Coordinator", "Captains", "Tasks and sub-tasks", "Shared settings"])
     // Arrow navigation crosses a group divider and keeps roving focus on the selected tab.
-    act(() => document.querySelector('[data-section=agents]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    expect(section).toBe("limits")
-    act(() => document.querySelector('[data-section=limits]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    act(() => document.querySelector('[data-section=orchestrator]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    expect(section).toBe("projects")
-    expect(document.activeElement?.getAttribute("data-section")).toBe("projects")
-    act(() => document.querySelector('[data-section=projects]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    act(() => document.querySelector('[data-section=voice]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    expect(section).toBe("runners")
+    act(() => document.querySelector<HTMLElement>('[data-section=orchestrator]')!.focus())
+    for (const next of ["captains", "agents", "shared"]) {
+      key("ArrowDown")
+      await settle()
+      expect(section).toBe(next)
+      expect(document.activeElement?.getAttribute("data-section")).toBe(next)
+    }
     await search("memory guard")
     expect(resultLabels()).toContain("Memory limit (% used)")
     await search("boxes runners daytona key")
@@ -731,6 +773,18 @@ describe("Settings search", () => {
     await search("")
     expect(input.value).toBe("sensitive-search-canary")
     expect(writes()).toEqual([])
+  })
+
+  it("finds credentials for a harness that is hidden in the Credentials panel", async () => {
+    section = "credentials"
+    render()
+    const field = document.querySelector("[data-credential=opencodeAuthJson]")!
+    expect(visible(field)).toBe(false)
+    await search("opencode auth.json")
+    expect(visible(field)).toBe(true)
+    expect(visible(document.querySelector("[data-credential=claudeOauthToken]")!)).toBe(false)
+    await search("")
+    expect(visible(field)).toBe(false)
   })
 })
 

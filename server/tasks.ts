@@ -833,7 +833,7 @@ export class TaskManager {
   readonly identities: Identities
   /** The Claude and Codex logins turns rotate over (docs/logins.md), or null when this server has none to rotate. */
   readonly logins: AgentLogins | null
-  /** Cursor's server-side discovery list (Settings › Box agents and inherited routing). Explicit task pins bypass it. */
+  /** Cursor's server-side discovery list (Settings › Tasks and sub-tasks and inherited routing). Explicit task pins bypass it. */
   readonly cursorModels: CursorModels
   readonly codexModels: CodexModels
   /**
@@ -1422,7 +1422,7 @@ export class TaskManager {
 
   /**
    * The CLI a new task runs on: the one asked for, else the one its model names (a gpt-* model is Codex's), else its
-   * project's Agent, else Settings › Box agents › Agent. Explicit continuation can change it later.
+   * project's Agent, else Settings › Tasks and sub-tasks › Agent. Explicit continuation can change it later.
    */
   private agentCliFor(input: Pick<NewTask, "agentCli" | "model">, project: Project): AgentCli {
     return input.agentCli ?? cliForModel(input.model, (id) => this.codexModels.peek().models.some((m) => m.id === id)) ?? project.agentCli ?? this.settings.get().agentCli
@@ -2173,7 +2173,7 @@ export class TaskManager {
   compactTask(taskId: string): Task {
     const row = this.requireRow(taskId)
     if (!row.session_started) throw new BadRequestError("This agent hasn't started its session yet, so there is nothing to compact.")
-    if (taskAgentCli(row) === "codex") throw new BadRequestError("This agent runs on Codex, which compacts its own context as it goes (Settings › Box agents › Auto-compact sets when).")
+    if (taskAgentCli(row) === "codex") throw new BadRequestError("This agent runs on Codex, which compacts its own context as it goes (Settings › Tasks and sub-tasks › Auto-compact sets when).")
     if (taskAgentCli(row) === "opencode") throw new BadRequestError("OpenCode manages its own compaction; Box Yard cannot request a headless compact turn.")
     if (taskAgentCli(row) === "cursor") throw new BadRequestError("This agent runs on Cursor, which summarizes its own context as it fills up: cursor-agent has no compact command to run.")
     if (row.compacting || row.compact_pending) return this.store.getTask(row.id)!
@@ -7011,7 +7011,7 @@ export class TaskManager {
     }
     const [opencodeBin, ...opencodeArgs] = (local || this.c.mock ? this.c.opencodeBin : (provider.opencodeBin ?? "opencode")).split(" ")
     const [cursorBin, ...cursorArgs] = (local || this.c.mock ? this.c.cursorBin : (provider.cursorBin ?? "cursor-agent")).split(" ")
-    // Settings › Box agents: a Claude turn without the CLI's usage telemetry exits as soon as it has answered. A project's own env wins.
+    // Settings › Tasks and sub-tasks: a Claude turn without the CLI's usage telemetry exits as soon as it has answered. A project's own env wins.
     if (agent === "claude") for (const [k, v] of Object.entries(claudeTelemetryEnv(this.settings.get().claudeTelemetry))) if (!(k in env)) env[k] = v
     return {
       taskId: row.id,

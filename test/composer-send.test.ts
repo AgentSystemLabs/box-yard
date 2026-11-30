@@ -4,6 +4,7 @@ import { act, createElement, createRef } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Composer } from "../web/src/components/Composer.js"
+import { resetDrafts } from "../web/src/lib/composerDraft.js"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -23,6 +24,7 @@ function device(touch: boolean) {
 }
 
 beforeEach(() => {
+  resetDrafts()
   onSubmit.mockClear()
   // The composer asks the server for its upload limit; there's no server here.
   vi.stubGlobal("fetch", () => new Promise(() => {}))
@@ -55,7 +57,11 @@ function typeAndSend(text: string) {
     set.call(textarea(), text)
     textarea().dispatchEvent(new Event("input", { bubbles: true }))
   })
-  act(() => void document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })))
+  const button = document.querySelector<HTMLButtonElement>('button[type="submit"]')!
+  act(() => {
+    button.focus()
+    button.click()
+  })
 }
 
 describe("Composer send", () => {

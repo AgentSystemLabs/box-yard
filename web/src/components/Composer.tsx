@@ -11,13 +11,12 @@ import { chordLabel, sendToChord } from "../lib/shortcuts"
 import { useDictation } from "../lib/useDictation"
 import { primeSendSound } from "../lib/sendSound"
 import { browseStep, readHistory, rememberPrompt, type Browse } from "../lib/promptHistory"
-import { attachFiles, draftAttachments, EMPTY_DRAFT, prependDraft, readDraft, releaseFiles, removeFile, retryFile, setDraftFiles, setDraftText, useDraft, useDraftKey, writeDraft } from "../lib/composerDraft"
-import { registerTakeBack, type TakeBackBox } from "../lib/takeBack"
+import { attachFiles, draftAttachments, EMPTY_DRAFT, readDraft, releaseFiles, removeFile, retryFile, setDraftFiles, setDraftText, useDraft, useDraftKey, writeDraft } from "../lib/composerDraft"
 import { PickButtons, PickConflict, PickMenuItems, PickScope, RunTargetList, RunTargetPanel, useChatPicks, type ChatPicks } from "./RunTargetMenu"
 import { ComposerMenuItem, MoreButton, MoreMenu, ToolFolds, useMoreMenu, type MoreDot } from "./ComposerMenu"
 import { foldPlan, inMenu, onRow, toolSlots as bareSlots, type ToolWidth } from "../lib/composerRow"
 import type { Attachment } from "../../../shared/types"
-import { connectionState, useConnectionLive } from "../lib/connection"
+import { connectionState, reconnectNow, useConnectionLive } from "../lib/connection"
 import { SendToMenu, SendToNote, sendToHint, useSendTo } from "./SendToMenu"
 import { ConnectionLine } from "./ConnectionLine"
 import { ComposerTags } from "./ComposerTags"
@@ -71,8 +70,7 @@ const NO_TAGS: TextTag[] = []
  * If it returns the send's promise, a failed send puts the text and files back (focus
  * never left), and a successful one on a touch device blurs the box to close the keyboard.
  * While the server's live stream is down, a send stays in the box and goes once it's back (ConnectionLine).
- * With a `historyKey`, Up in the empty box shows the prompts sent from it (lib/promptHistory.ts), and a queued
- * message's Cancel puts the message back in its draft (lib/takeBack.ts).
+ * With a `historyKey`, Up in the empty box shows the prompts sent from it (lib/promptHistory.ts).
  * With `stop` (a turn is running), a Stop button before Send ends that turn.
  * With `runTargets` (the Coordinator's and Captains' chats), "@" and "!" open the lists of where tasks run and which
  * harness runs them, and in the Coordinator's "%" the list of projects; the Where, Harness and Project buttons in the
@@ -185,6 +183,7 @@ export function Composer({
   overflowingRef.current = overflowing
   const [expanded, setExpanded] = useState(false)
   const input = useRef<HTMLTextAreaElement | null>(null)
+  const focusInput = () => input.current?.focus({ preventScroll: true })
   // On a phone, Enter adds a line and the Send button sends. Read once: typing never asks the media query again.
   const [touch] = useState(isTouchDevice)
   const picker = useRef<HTMLInputElement>(null)
@@ -222,8 +221,14 @@ export function Composer({
 
   // Uploads run in the draft store, so they finish (or fail, with Retry) while the box is away.
   const add = (picked: File[]) => attachFiles(key, picked, maxMb)
-  const retry = (fileKey: number) => retryFile(key, fileKey)
-  const remove = (fileKey: number) => removeFile(key, fileKey)
+  const retry = (fileKey: number) => {
+    focusInput()
+    retryFile(key, fileKey)
+  }
+  const remove = (fileKey: number) => {
+    focusInput()
+    removeFile(key, fileKey)
+  }
 
   const uploading = files.some((f) => f.status === "uploading")
   // A failed file holds the send (the tray says so), rather than the message going without it.
@@ -388,7 +393,7 @@ export function Composer({
   const form = useRef<HTMLFormElement>(null)
   const dictation = useDictation({
     root: () => form.current,
-    focus: () => input.current?.focus(),
+    focus: focusInput,
     insert: (text) => {
       const el = input.current
       if (!el) return
@@ -419,25 +424,6 @@ export function Composer({
     }),
     [],
   )
-
-  // A queued message Cody cancels comes back here (lib/takeBack.ts), ahead of any draft, with its files.
-  const take = useRef<TakeBackBox["take"]>(null!)
-  take.current = (text, attachments) => {
-    // Undo puts the box back as it was, unless Cody has changed it since.
-    let undo!: () => void
-    flushSync(() => {
-      undo = prependDraft(keyRef.current, text, attachments)
-    })
-    const el = input.current
-    el?.focus()
-    el?.setSelectionRange(text.length, text.length)
-    return undo
-  }
-  const targeted = Boolean(draftKey ?? historyKey)
-  useEffect(() => {
-    if (!targeted) return
-    return registerTakeBack(key, { panel: () => panelRef.current, take: (text, attachments) => take.current(text, attachments) })
-  }, [key, targeted, panelRef])
 
   const onPaste = (e: ClipboardEvent) => {
     if (!allowFiles) return
@@ -521,7 +507,12 @@ export function Composer({
           </div>,
           panelRef.current,
         )}
-      <ConnectionLine held={held} onSendNow={() => submit(true)} onCancel={() => setHeld(false)} />
+      <ConnectionLine
+        held={held}
+        onSendNow={() => { focusInput(); submit(true) }}
+        onCancel={() => { focusInput(); setHeld(false) }}
+        onRetry={() => { focusInput(); reconnectNow() }}
+      />
       {/* Like the Claude and ChatGPT composers: attachments, then the text at full width, then a row of buttons. */}
       {picks.open && (picks.panel ? <RunTargetPanel picks={picks} returnFocus={() => input.current} /> : <RunTargetList list={picks.list} anchor={boxRef} />)}
       {github.open && <GithubReferenceMenu picker={github} anchor={boxRef} />}
@@ -542,7 +533,7 @@ export function Composer({
       >
         <ComposerAttachments files={files} onRemove={remove} onRetry={retry} />
         <div className="px-1 pt-1.5 empty:hidden">
-          <DictationStatus machine={dictation} />
+          <DictationStatus machine={dictation} onFocusInput={focusInput} />
         </div>
         <div className="relative">
           {/* Centred on the first line: 24px down below 32rem, 20px from there. */}
@@ -664,7 +655,7 @@ export function Composer({
                 <PickButtons picks={picks} className={TOOL} />
               </span>
             )}
-            <MicButton machine={dictation} touch={touch} />
+            <MicButton machine={dictation} touch={touch} onFocusInput={focusInput} />
             {/* A mouse's chips are drawn smaller than their slot, so they keep their gap. */}
             {tools && (
               <span className={cx("flex shrink-0 items-center gap-1 pointer-coarse:gap-0 empty:hidden", toolsMenu ? onRow(firstTool) : null)}>
@@ -685,20 +676,20 @@ export function Composer({
                 aria-pressed={expanded}
                 onClick={() => {
                   setExpanded((on) => !on)
-                  input.current?.focus()
+                  focusInput()
                 }}
               >
                 {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
               </Button>
             )}
             {stop && (
-              <Button type="button" variant="subtle" size="sm" className={TOOL} title={stop.label} aria-label={stop.label} onClick={stop.onStop}>
+              <Button type="button" variant="subtle" size="sm" className={TOOL} title={stop.label} aria-label={stop.label} onClick={() => { focusInput(); stop.onStop() }}>
                 {/* Red, so it doesn't read as one more tool beside Send. */}
                 <Square className="h-3.5 w-3.5 fill-current text-red-300" aria-hidden />
               </Button>
             )}
             {/* With nothing to send it's a plain gray button, not a dimmed gold one; it turns gold once there is. Beside Stop it has no tile, so Stop is the row's one filled button. The fill comes at once: faded in from no tile, the first letter of a draft showed a pale one. */}
-            <Button type="submit" variant="primary" size="sm" className={cx(TOOL, "transition-none! disabled:text-zinc-500! disabled:opacity-100!", stop ? "disabled:bg-transparent!" : "disabled:bg-zinc-800!")} disabled={!canSend} title={sendLabel} aria-label={sendLabel}>
+            <Button type="submit" variant="primary" size="sm" className={cx(TOOL, "transition-none! disabled:text-zinc-500! disabled:opacity-100!", stop ? "disabled:bg-transparent!" : "disabled:bg-zinc-800!")} disabled={!canSend} title={sendLabel} aria-label={sendLabel} onClick={focusInput}>
               <SendIcon className="h-4 w-4" aria-hidden />
             </Button>
           </div>
@@ -746,7 +737,7 @@ export function Composer({
               onClick={() => {
                 more.close()
                 setExpanded((on) => !on)
-                input.current?.focus()
+                focusInput()
               }}
             />
           )}

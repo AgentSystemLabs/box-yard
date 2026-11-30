@@ -349,23 +349,13 @@ export function useQueuedChatActions(projectId: string | null) {
     onMutate: (m) => patch(m.id, (x) => ({ ...x, content: m.text.trim() })),
     onError: rollback("Couldn't save the edit"),
   })
-  // Cancel. `untake`: the Undo of its text going back in the box (lib/takeBack.ts), for a failed cancel or Undo.
   const remove = useMutation({
-    mutationFn: ({ id }: { id: string; untake?: (() => void) | null }) => api<Msg>(`${base}/${id}`, { method: "DELETE" }),
-    onMutate: ({ id }) => patch(id, (m) => ({ ...m, meta: { ...withoutKey(m.meta, "queued"), cancelled: true } })),
-    onError: (err, v, ctx) => {
-      v.untake?.()
-      rollback("Couldn't cancel the message")(err, v, ctx)
-    },
-    onSuccess: (_m, { id, untake }) =>
-      toast.info("Message cancelled", untake ? "It's back in the message box." : undefined, {
-        action: {
-          label: "Undo",
-          onClick: () => {
-            untake?.()
-            restore.mutate(id)
-          },
-        },
+    mutationFn: (id: string) => api<Msg>(`${base}/${id}`, { method: "DELETE" }),
+    onMutate: (id) => patch(id, (m) => ({ ...m, meta: { ...withoutKey(m.meta, "queued"), cancelled: true } })),
+    onError: rollback("Couldn't cancel the message"),
+    onSuccess: (_m, id) =>
+      toast.info("Message cancelled", undefined, {
+        action: { label: "Undo", onClick: () => restore.mutate(id) },
         duration: UNDO_MS,
       }),
   })

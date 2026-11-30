@@ -575,7 +575,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
     priority: t.priority === "high" ? t.priority : undefined,
     turns: t.turnCount,
     // The saved CLI (explicit idle continuation can change it), selected when it was created (an asked-for agent, its model's CLI, its project's
-    // Agent, else Settings › Box agents). Not content, so status-only briefs keep it.
+    // Agent, else Settings › Tasks and sub-tasks). Not content, so status-only briefs keep it.
     agent: t.agentCli,
     model: t.model ?? undefined,
     effort: t.effort ?? undefined,
@@ -819,7 +819,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
     repo: p.repo,
     baseBranch: p.baseBranch,
     envKeys: p.envKeys,
-    // The CLI its new tasks run on (its own, else Settings › Box agents'); existing tasks keep their saved choice unless explicitly continued on another harness.
+    // The CLI its new tasks run on (its own, else Settings › Tasks and sub-tasks'); existing tasks keep their saved choice unless explicitly continued on another harness.
     agent: p.agentCli ?? `${(deps.settings?.get() ?? DEFAULT_SETTINGS).agentCli} (Settings)`,
     // Runs on first: where new tasks go when a call passes no runs_on.
     boxSettings: { runsOn: runsOnSetting({ runner: p.runner, machineLabel: p.runner === "ssh" ? p.machineLabel : null }), ...tasks.projectBoxSettings(p) },
@@ -920,7 +920,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
           repo: z.string().optional(),
           base_branch: z.string().optional(),
           env: envSchema,
-          agent: agentBase.describe('The agent CLI its tasks run on: "claude", "codex", "cursor" or "opencode"; omit it for Settings › Box agents'),
+          agent: agentBase.describe('The agent CLI its tasks run on: "claude", "codex", "cursor" or "opencode"; omit it for Settings › Tasks and sub-tasks'),
           ...boxSettingsInput,
         },
       },
@@ -955,7 +955,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
               .enum(AGENT_CLIS)
               .nullable()
               .optional()
-              .describe('The agent CLI its new tasks run on: "claude", "codex", "cursor" or "opencode"; null goes back to Settings › Box agents. Its existing tasks keep theirs.'),
+              .describe('The agent CLI its new tasks run on: "claude", "codex", "cursor" or "opencode"; null goes back to Settings › Tasks and sub-tasks. Its existing tasks keep theirs.'),
             ...boxSettingsInput,
             notes_max: z
               .number()

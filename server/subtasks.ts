@@ -127,11 +127,11 @@ export interface SubtaskLimits {
 /** Why a task can't start these sub-tasks (too deep, too many), or null. */
 export function spawnProblem(p: { depth: number; started: number; asked: number; limits: SubtaskLimits }): string | null {
   if (p.depth + 1 > p.limits.maxDepth) {
-    return `Sub-tasks nest at most ${p.limits.maxDepth} deep (Settings › Box agents › Sub-task depth) and this task is at depth ${p.depth}, so it can't start its own. Do the work yourself.`
+    return `Sub-tasks nest at most ${p.limits.maxDepth} deep (Settings › Tasks and sub-tasks › Sub-task depth) and this task is at depth ${p.depth}, so it can't start its own. Do the work yourself.`
   }
   if (p.started + p.asked > p.limits.maxChildren) {
     const left = Math.max(0, p.limits.maxChildren - p.started)
-    return `A task starts at most ${p.limits.maxChildren} sub-tasks (Settings › Box agents › Sub-tasks per task); this one has started ${p.started}, so ${left ? `at most ${left} more` : "no more"}.`
+    return `A task starts at most ${p.limits.maxChildren} sub-tasks (Settings › Tasks and sub-tasks › Sub-tasks per task); this one has started ${p.started}, so ${left ? `at most ${left} more` : "no more"}.`
   }
   return null
 }

@@ -4,7 +4,7 @@ Box Yard's task agents can run on [Cursor's CLI](https://cursor.com/docs/cli/ove
 
 | What | Where you pick it |
 | --- | --- |
-| A project's task agents | Project › Settings › Agent (or Settings › Box agents › Agent for every project that doesn't pick one) |
+| A project's task agents | Project › Settings › Agent (or Settings › Tasks and sub-tasks › Agent for every project that doesn't pick one) |
 | One task | `agent: "cursor"` on `create_task` / `create_tasks`, `!cursor` in the composer, or a model only Cursor runs (`auto`, `composer-…`, `gemini-…`, `grok-…`, `kimi-…`, `glm-…`, `deepseek-…`), which picks Cursor on its own |
 
 Changing a project's Agent or Settings' default only changes new tasks. To switch existing work explicitly, use **Continue with another agent…** on a resting task or `continue_task {task, agent: "cursor"}` (choose `claude` or `codex` for the other harnesses). This keeps the same task and workspace; see [continuing tasks](task-continuation.md).
@@ -27,7 +27,7 @@ The Test button runs `cursor-agent models` with only that key, in a throwaway co
 
 ## Models
 
-Settings › Box agents › Cursor model (shown once Agent is Cursor) lists the models `cursor-agent models` gives for your account, grouped by family. The New task dialog uses the same list.
+Settings › Tasks and sub-tasks › Cursor model (shown once Agent is Cursor) lists the models `cursor-agent models` gives for your account, grouped by family. The New task dialog uses the same list.
 
 - **Where the list comes from.** The server runs `cursor-agent models` with the key agents use, or with this computer's login. It keeps the list for 6 hours and saves it to `<data>/cursor-models.json`. The source line under the select says where the list came from. **Refresh** reads it again.
 - **When the CLI can't run.** If the CLI isn't installed, isn't logged in or is offline, the saved list stands in. With no saved list, a snapshot from November 2026 (`CURSOR_FALLBACK_MODELS` in `shared/agentCli.ts`) does. The source line then shows the CLI's error.
