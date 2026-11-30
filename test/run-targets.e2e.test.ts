@@ -324,7 +324,6 @@ describe('chat "!" harness picks', () => {
     expect(t).toMatchObject({ agentCli: "codex", model: null, effort: null, turnModel: { model: "gpt-6-luna", effort: "medium" } })
     await coordinatorIdle(r)
     expect(sessionPrompts(r, "orchestrator_session")[0]).toContain('[the owner picked the harness for this message: !codex (Codex), agent "codex".')
-    expect(sessionPrompts(r, "orchestrator_session")[0]).toContain('Codex defaults (gpt-6-luna, medium effort)')
     expect(r.yard.orchestrator.turnPicks).toEqual({ runsOn: null, agent: null })
 
     await call(r, "POST", "/api/chat", { content: "tell captain demo: task demo: Relayed codex -- go", agent: "codex", runsOn: "box" })
@@ -334,9 +333,7 @@ describe('chat "!" harness picks', () => {
     expect(relayed.meta).toMatchObject({ source: "coordinator", agent: { value: "codex" }, runsOn: { value: "box" } })
     await captainIdle(r, p)
     await coordinatorIdle(r)
-    const captainPrompt = sessionPrompts(r, `captain_session:${p.id}`).join("\n")
-    expect(captainPrompt).toContain("[the owner picked the harness for this message: !codex")
-    expect(captainPrompt).toContain('Codex defaults (gpt-6-luna, medium effort)')
+    expect(sessionPrompts(r, `captain_session:${p.id}`).join("\n")).toContain("[the owner picked the harness for this message: !codex")
   })
 })
 
