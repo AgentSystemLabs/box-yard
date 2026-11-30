@@ -8,7 +8,7 @@ import { keys } from "../web/src/lib/queries.js"
 import { DEFAULT_SETTINGS } from "../server/settings.js"
 import type { Settings, SettingsInfo } from "../shared/types"
 
-// Settings › Coordinator › Quick questions: the model and effort side threads run on. Unset, each shows (and runs on)
+// Settings › Shared settings › Quick questions: the model and effort side threads run on. Unset, each shows (and runs on)
 // its chat's own; like every Settings control, a pick is a draft until Save.
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -27,7 +27,7 @@ function render(info: SettingsInfo) {
   const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
   qc.setQueryData(keys.me, { authed: true, authRequired: false })
   qc.setQueryData(keys.agentSettings, info)
-  act(() => root.render(createElement(QueryClientProvider, { client: qc }, createElement(SettingsDialog, { section: "orchestrator", onSection: () => {}, onClose: () => {} }))))
+  act(() => root.render(createElement(QueryClientProvider, { client: qc }, createElement(SettingsDialog, { section: "shared", onSection: () => {}, onClose: () => {} }))))
 }
 
 beforeEach(() => {
@@ -66,7 +66,7 @@ const model = () => $<HTMLSelectElement>("quick-question-model")!
 const effort = () => $<HTMLSelectElement>("quick-question-effort")!
 const selectedText = (el: HTMLSelectElement) => el.selectedOptions[0]?.textContent?.trim()
 
-describe("Settings › Coordinator › Quick questions", () => {
+describe("Settings › Shared settings › Quick questions", () => {
   it("default to each chat's own model and effort, and offer Haiku", () => {
     render(settingsInfo())
     expect(model().value).toBe("")

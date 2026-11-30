@@ -582,7 +582,7 @@ export const Sidebar = memo(function Sidebar({ rail = false, drawer = false, onE
             <RailProject key={g.project.id} group={g} initials={initials.get(g.project.id) ?? ""} mark={mark(selection, captainKey(g.project.id), g.project.id)} onPick={railPick} onExpand={expandTo} />
           ))}
         </div>
-        <button type="button" onClick={() => openSettings("orchestrator")} title="Settings" aria-label="Settings" className={ICON_BUTTON}>
+        <button type="button" onClick={() => openSettings()} title="Settings" aria-label="Settings" className={ICON_BUTTON}>
           <SettingsIcon className="h-4 w-4" />
         </button>
       </nav>
@@ -734,7 +734,7 @@ export const Sidebar = memo(function Sidebar({ rail = false, drawer = false, onE
           <BarChart3 className="h-4 w-4 shrink-0" />
           <span className={FOOTER_CAPTION}>Usage</span>
         </button>
-        <button type="button" onClick={() => openSettings("orchestrator")} title="Settings" aria-label="Settings" className={cx(FOOTER_BUTTON, "ml-auto")}>
+        <button type="button" onClick={() => openSettings()} title="Settings" aria-label="Settings" className={cx(FOOTER_BUTTON, "ml-auto")}>
           <SettingsIcon className="h-4 w-4 shrink-0" />
           <span className={FOOTER_CAPTION}>Settings</span>
         </button>

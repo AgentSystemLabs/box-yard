@@ -3,14 +3,15 @@
 import { useEffect, useId, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { Check, Cloud, Container, Copy, Cpu, KeyRound, Laptop, Minus, Play, RefreshCw, Server, ShieldAlert, Undo2, X } from "lucide-react"
 import { useAgentSettings, useCheckLocal, useSaveCredentials, useSaveRunnerChoice, useSaveSettings, useSettings, useSetup, useTestCredential } from "../lib/queries"
-import { AppLink, Button, LineIcon, NewTabLink, TimeAgo, cx, inputClass } from "./ui"
+import { AppLink, Button, LineIcon, NewTabLink, Select, TimeAgo, cx, inputClass } from "./ui"
 import { Loading } from "./Loading"
 import { MoreLogins } from "./MoreLogins"
+import { AGENT_CLI_LABEL, type AgentCli } from "../../../shared/agentCli"
 import type { LoginHarness } from "../../../shared/agentLogins"
 import { ownerNameProblem } from "../lib/settingsValidation"
 import { localFlag } from "../lib/localFlag"
-import { Panel, Row, SourceHint } from "./SettingsBlocks"
-import { SearchHighlight } from "../lib/settingsSearch"
+import { Panel, Row, SourceHint, StackedField } from "./SettingsBlocks"
+import { SearchHighlight, useSettingsSearching } from "../lib/settingsSearch"
 import { useDraft, useInSettingsDraft } from "../lib/settingsDraft"
 import type { SettingsSection } from "../lib/settingsNav"
 import {
@@ -780,7 +781,7 @@ export function SetupCard({ status, className }: { status: SetupStatus; classNam
         <Step n={++n} done={set("githubToken")} title={CREDENTIAL_INFO.githubToken.label} tag="Recommended" help={<CredentialHelp k="githubToken" />}>
           <CredentialField k="githubToken" status={status.credentials.githubToken} id={`${id}-gh`} />
         </Step>
-        <Step n={++n} done={owner !== undefined && owner !== "default"} title="Your name" tag="Optional" help={'What the Coordinator, Captains and agents call you. Without a name, they use “the owner”. Change it later in Settings › Box agents.'}>
+        <Step n={++n} done={owner !== undefined && owner !== "default"} title="Your name" tag="Optional" help={'What the Coordinator, Captains and agents call you. Without a name, they use “the owner”. Change it later in Settings › Shared settings.'}>
           <OwnerNameField id={`${id}-owner`} />
         </Step>
       </ol>
@@ -875,9 +876,13 @@ function GitAuthorField({ id }: { id: string }) {
   )
 }
 
+const CREDENTIAL_HARNESSES = ["claude", "codex", "cursor", "opencode"] as const satisfies readonly AgentCli[]
+
 export function CredentialsPanel({ fid }: { fid: (k: string) => string }) {
   const setup = useSetup()
   const s = setup.data
+  const [harness, setHarness] = useState<(typeof CREDENTIAL_HARNESSES)[number]>("claude")
+  const searching = useSettingsSearching()
   return (
     <Panel section="credentials">
       {!s ? (
@@ -886,17 +891,73 @@ export function CredentialsPanel({ fid }: { fid: (k: string) => string }) {
         <>
           <AuthorFallbackNotice status={s} />
           {s.mock && <p className="mb-4 text-xs text-zinc-500">Mock mode: nothing here is needed, and nothing calls a real service.</p>}
-          {(["claudeOauthToken", "anthropicApiKey", "githubToken"] as const).map((k) => (
-            <Row key={k} id={fid(`cred-${k}`)} label={CREDENTIAL_INFO[k].label} help={<CredentialHelp k={k} />}>
-              <CredentialField k={k} status={s.credentials[k]} id={fid(`cred-${k}`)} />
-            </Row>
-          ))}
-          {s.credentials.claudeOauthToken.state === "set" && s.credentials.anthropicApiKey.state === "set" && (
-            <p className="mt-2 text-xs text-zinc-500">Both Claude credentials are set, so Claude Code uses the API key.</p>
+          {!searching && (
+            <div className="mb-4 max-w-xs">
+              <StackedField label="Harness">
+                <Select className="w-full" value={harness} onChange={(e) => setHarness(e.target.value as typeof harness)} data-testid="credential-harness">
+                  {CREDENTIAL_HARNESSES.map((key) => <option key={key} value={key}>{AGENT_CLI_LABEL[key]}</option>)}
+                </Select>
+              </StackedField>
+            </div>
           )}
-          <LoginLimitsLine scope="settings" harness="claude" className="mt-2" />
-          <Row id={fid("logins-claude")} label="More Claude logins" help={<MoreLoginsHelp harness="claude" />}>
-            <MoreLogins harness="claude" id={fid("logins-claude")} />
+          {/* Hide inactive controls without unmounting their drafts or login checks. Search can still find every field. */}
+          <div hidden={!searching && harness !== "claude"}>
+            {(["claudeOauthToken", "anthropicApiKey"] as const).map((k) => (
+              <Row key={k} id={fid(`cred-${k}`)} label={CREDENTIAL_INFO[k].label} help={<CredentialHelp k={k} />}>
+                <CredentialField k={k} status={s.credentials[k]} id={fid(`cred-${k}`)} />
+              </Row>
+            ))}
+            <div data-settings-context>
+              {s.credentials.claudeOauthToken.state === "set" && s.credentials.anthropicApiKey.state === "set" && (
+                <p className="mt-2 text-xs text-zinc-500">Both Claude credentials are set, so Claude Code uses the API key.</p>
+              )}
+              <LoginLimitsLine scope="settings" harness="claude" className="mt-2" />
+            </div>
+            <Row id={fid("logins-claude")} label="More Claude logins" help={<MoreLoginsHelp harness="claude" />}>
+              <MoreLogins harness="claude" id={fid("logins-claude")} />
+            </Row>
+          </div>
+          <div hidden={!searching && harness !== "codex"}>
+            <p data-settings-context className="mb-4 text-xs leading-relaxed text-zinc-500" data-testid="codex-credentials-intro">
+              {s.codex?.required
+                ? "The Coordinator runs on Codex, so it needs one of these."
+                : "Only for agents set to run on Codex: the Coordinator, the Captains or a project's agents."}{" "}
+              {s.local?.codexLogin === true && "Agents on this computer can use its codex login; boxes and containers need one of these."}
+            </p>
+            {(["codexAuthJson", "codexApiKey"] as const).map((k) => (
+              <Row key={k} id={fid(`cred-${k}`)} label={CREDENTIAL_INFO[k].label} help={<CredentialHelp k={k} />}>
+                <CredentialField k={k} status={s.credentials[k] ?? UNSET} id={fid(`cred-${k}`)} />
+              </Row>
+            ))}
+            <div data-settings-context>
+              {s.credentials.codexAuthJson?.state === "set" && s.credentials.codexApiKey?.state === "set" && (
+                <p className="mt-2 text-xs text-zinc-500" data-testid="codex-both">
+                  {CODEX_BOTH}
+                </p>
+              )}
+              <LoginLimitsLine scope="settings" harness="codex" className="mt-2" />
+            </div>
+            <Row id={fid("logins-codex")} label="More Codex logins" help={<MoreLoginsHelp harness="codex" />}>
+              <MoreLogins harness="codex" id={fid("logins-codex")} />
+            </Row>
+          </div>
+          <div hidden={!searching && harness !== "cursor"}>
+            <p data-settings-context className="mb-4 text-xs leading-relaxed text-zinc-500" data-testid="cursor-credentials-intro">
+              Only for agents set to run on Cursor (a project's Agent, or Settings › Tasks and sub-tasks). {s.local?.cursorLogin === true ? "Agents on this computer can use its cursor-agent login; boxes and containers need this key." : "Boxes and containers need this key."}
+            </p>
+            <Row id={fid("cred-cursorApiKey")} label={CREDENTIAL_INFO.cursorApiKey.label} help={<CredentialHelp k="cursorApiKey" />}>
+              <CredentialField k="cursorApiKey" status={s.credentials.cursorApiKey ?? UNSET} id={fid("cred-cursorApiKey")} />
+            </Row>
+          </div>
+          <div hidden={!searching && harness !== "opencode"}>
+            <p data-settings-context className="mb-4 text-xs leading-relaxed text-zinc-500">Task agents on OpenCode 1.19.5 use provider API logins. OAuth and manager chats are not supported. Test validates the JSON format without contacting a model provider.</p>
+            <Row id={fid("cred-opencodeAuthJson")} label={CREDENTIAL_INFO.opencodeAuthJson.label} help={<CredentialHelp k="opencodeAuthJson" />}>
+              <CredentialField k="opencodeAuthJson" status={s.credentials.opencodeAuthJson ?? UNSET} id={fid("cred-opencodeAuthJson")} />
+            </Row>
+          </div>
+          <h4 data-settings-context className="mt-4 mb-3 border-t border-zinc-900 pt-4 text-sm font-semibold text-zinc-100">GitHub and Git</h4>
+          <Row id={fid("cred-githubToken")} label={CREDENTIAL_INFO.githubToken.label} help={<CredentialHelp k="githubToken" />}>
+            <CredentialField k="githubToken" status={s.credentials.githubToken} id={fid("cred-githubToken")} />
           </Row>
           <Row
             id={fid("git-author")}
@@ -909,39 +970,6 @@ export function CredentialsPanel({ fid }: { fid: (k: string) => string }) {
             }
           >
             <GitAuthorField id={fid("git-author")} />
-          </Row>
-          <h4 className="mt-6 border-t border-zinc-900 pt-5 text-sm font-semibold text-zinc-100">Codex</h4>
-          <p className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500" data-testid="codex-credentials-intro">
-            {s.codex?.required
-              ? "The Coordinator runs on Codex, so it needs one of these."
-              : "Only for agents set to run on Codex: the Coordinator, the Captains or a project's agents."}{" "}
-            {s.local?.codexLogin === true && "Agents on this computer can use its codex login; boxes and containers need one of these."}
-          </p>
-          {(["codexAuthJson", "codexApiKey"] as const).map((k) => (
-            <Row key={k} id={fid(`cred-${k}`)} label={CREDENTIAL_INFO[k].label} help={<CredentialHelp k={k} />}>
-              <CredentialField k={k} status={s.credentials[k] ?? UNSET} id={fid(`cred-${k}`)} />
-            </Row>
-          ))}
-          {s.credentials.codexAuthJson?.state === "set" && s.credentials.codexApiKey?.state === "set" && (
-            <p className="mt-2 text-xs text-zinc-500" data-testid="codex-both">
-              {CODEX_BOTH}
-            </p>
-          )}
-          <LoginLimitsLine scope="settings" harness="codex" className="mt-2" />
-          <Row id={fid("logins-codex")} label="More Codex logins" help={<MoreLoginsHelp harness="codex" />}>
-            <MoreLogins harness="codex" id={fid("logins-codex")} />
-          </Row>
-          <h4 className="mt-6 border-t border-zinc-900 pt-5 text-sm font-semibold text-zinc-100">Cursor</h4>
-          <p className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500" data-testid="cursor-credentials-intro">
-            Only for agents set to run on Cursor (a project's Agent, or Settings › Box agents). {s.local?.cursorLogin === true ? "Agents on this computer can use its cursor-agent login; boxes and containers need this key." : "Boxes and containers need this key."}
-          </p>
-          <Row id={fid("cred-cursorApiKey")} label={CREDENTIAL_INFO.cursorApiKey.label} help={<CredentialHelp k="cursorApiKey" />}>
-            <CredentialField k="cursorApiKey" status={s.credentials.cursorApiKey ?? UNSET} id={fid("cred-cursorApiKey")} />
-          </Row>
-          <h4 className="mt-6 border-t border-zinc-900 pt-5 text-sm font-semibold text-zinc-100">OpenCode</h4>
-          <p className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">Task agents on OpenCode 1.19.5 use provider API logins. OAuth and manager chats are not supported. Test validates the JSON format without contacting a model provider.</p>
-          <Row id={fid("cred-opencodeAuthJson")} label={CREDENTIAL_INFO.opencodeAuthJson.label} help={<CredentialHelp k="opencodeAuthJson" />}>
-            <CredentialField k="opencodeAuthJson" status={s.credentials.opencodeAuthJson ?? UNSET} id={fid("cred-opencodeAuthJson")} />
           </Row>
           {s.restart.map((r) => (
             <p key={r} className="mt-4 rounded-lg border border-amber-900/40 bg-amber-950/30 px-3 py-2 text-xs leading-relaxed text-amber-200">

@@ -10,7 +10,7 @@ import { keys } from "../web/src/lib/queries.js"
 import { DEFAULT_SETTINGS } from "../server/settings.js"
 import type { CaptainMessage, CaptainState, Project, Settings, SettingSource, SettingsInfo, UiEvent } from "../shared/types.js"
 
-// Settings › Coordinator › Warm Claude process, its idle time (a preset or custom minutes) and Stream Captain replies;
+// Settings › Captains › Warm Claude process, its idle time (a preset or custom minutes) and Stream Captain replies;
 // the Captain chat's streamed reply; and the warm-up ping its chat box sends when it takes the focus.
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -70,7 +70,7 @@ function renderSettings(start: SettingsInfo) {
   qc.setQueryData(keys.agentSettings, start)
   qc.setQueryData(keys.health, { provider: "local" })
   qc.setQueryData(keys.settings, { defaultTimezone: "UTC", scheduler: "local", maxUploadMb: 20, localDir: "/tmp" })
-  render(createElement(SettingsDialog, { section: "orchestrator", onSection: () => {}, onClose: () => {} }))
+  render(createElement(SettingsDialog, { section: "captains", onSection: () => {}, onClose: () => {} }))
 }
 
 describe("Settings › Warm Claude process", () => {

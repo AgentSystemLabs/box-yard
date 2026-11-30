@@ -900,7 +900,7 @@ function CaptainMenu({ project, meter, model, lastActive }: { project: Project; 
                 <button
                   type="button"
                   className={menuItem}
-                  onClick={then(() => openSettings("orchestrator"))}
+                  onClick={then(() => openSettings("captains"))}
                   data-testid="captain-model"
                   aria-label={`Model ${model.replace(" · ", ", ")}. Opens Settings`}
                   aria-describedby={modelHint}

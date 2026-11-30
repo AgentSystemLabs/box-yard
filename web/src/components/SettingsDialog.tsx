@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react"
 import { flushSync } from "react-dom"
-import { ArrowLeft, Palette, BarChart3, Bell, Bot, Boxes, Check, CircleAlert, Cloud, Container, Laptop, Cpu, DollarSign, Fingerprint, FolderGit2, Info, KeyRound, Network, Plug, Server, Search, X, Volume2, Webhook, type LucideIcon } from "lucide-react"
+import { ArrowLeft, Palette, BarChart3, Bell, Bot, Boxes, BriefcaseBusiness, Check, CircleAlert, Cloud, Container, Laptop, Cpu, DollarSign, Fingerprint, FolderGit2, Info, KeyRound, Network, Plug, Server, Search, SlidersHorizontal, X, Volume2, Webhook, type LucideIcon } from "lucide-react"
 import { useAgentSettings, useHealth, useModels, useResetSettings, useSaveSettings, useSettings } from "../lib/queries"
 import {
   SETTINGS_SECTIONS,
@@ -78,10 +78,10 @@ import {
 } from "../../../shared/types"
 
 
-const SECTION_ICON: Record<SettingsSection, LucideIcon> = { orchestrator: Network, projects: FolderGit2, agents: Bot, runners: Server, local: Laptop, upstash: Cloud, credentials: KeyRound, identities: Fingerprint, connectors: Plug, runpod: Cpu, vast: Cpu, daytona: Cpu, docker: Container, machines: Server, hooks: Webhook, limits: Boxes, costs: DollarSign, notifications: Bell, voice: Volume2, appearance: Palette, about: Info }
+const SECTION_ICON: Record<SettingsSection, LucideIcon> = { orchestrator: Network, captains: BriefcaseBusiness, shared: SlidersHorizontal, projects: FolderGit2, agents: Bot, runners: Server, local: Laptop, upstash: Cloud, credentials: KeyRound, identities: Fingerprint, connectors: Plug, runpod: Cpu, vast: Cpu, daytona: Cpu, docker: Container, machines: Server, hooks: Webhook, limits: Boxes, costs: DollarSign, notifications: Bell, voice: Volume2, appearance: Palette, about: Info }
 const TOP_TABS: SettingsTab<SettingsSection>[] = SETTINGS_TOP_SECTIONS.map((s) => ({ key: s.key, label: s.label, group: settingsGroup(s.key), icon: SECTION_ICON[s.key] }))
 /** Categories with nothing to save: a list, or facts. With no change pending anywhere, their footer is just Close. */
-const NO_DRAFT_SECTIONS: SettingsSection[] = ["projects", "about"]
+const NO_DRAFT_SECTIONS: SettingsSection[] = ["about"]
 
 // ------------------------------------------------------------------ building blocks
 
@@ -694,12 +694,67 @@ export function SettingsDialog({
                 <Panel section="hooks">
                   <HooksPanel projectId={null} intro={false} />
                 </Panel>
-              ) : category === "projects" ? (
-                <Panel section="projects"><SettingsField label="Projects" keywords="configure repository project settings"><ProjectSettingsPicker /></SettingsField></Panel>
               ) : category === "appearance" ? (
                 <AppearancePanel />
               ) : category === "about" ? (
                 <AboutPanel onReset={() => void resetAll()} resetting={reset.isPending} />
+              ) : category === "projects" ? (
+                <Panel section="projects">
+                  <SettingsField label="Projects" keywords="configure repository project settings">
+                    <ProjectSettingsPicker />
+                  </SettingsField>
+                  {s ? (
+                    <>
+                      <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Project notes</h4>
+                      <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
+                        Every agent in a project starts with its notes. Agents only suggest notes; each project's Captain curates them into a small set of lasting rules, and you can edit
+                        them on the project's Notes tab.
+                      </p>
+                      <Row
+                        id={fid("nre")}
+                        label="Notes retro"
+                        help="When a task's PR merges, or a task without a PR ends done, its project's Captain decides on each note suggestion the agent left."
+                        more="It accepts, merges or rejects each one, with a one-line reason. Nobody needs to approve them; the Notes tab shows what was decided."
+                        {...row("notesRetroEnabled")}
+                      >
+                        <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
+                          <input id={fid("nre")} type="checkbox" checked={s.notesRetroEnabled} onChange={(e) => set("notesRetroEnabled", e.target.checked)} data-testid="notes-retro" />
+                          {s.notesRetroEnabled ? "On: Captains curate suggestions" : "Off: suggestions stay pending until it's on again"}
+                        </label>
+                      </Row>
+                      <Row
+                        id={fid("nmc")}
+                        label="Max notes"
+                        help="Most notes an agent's first prompt gets; Captains keep their project under it." more="Over it, agents get the newest notes that fit, their prompt says how many were left out, and the Captain is asked to prune. A project can set its own on its Settings tab."
+                        {...row("notesMaxCount")}
+                      >
+                        <input
+                          id={fid("nmc")}
+                          type="number"
+                          min={NOTE_BUDGET_LIMITS.maxNotes.min}
+                          max={NOTE_BUDGET_LIMITS.maxNotes.max}
+                          className={inputClass}
+                          value={numberText(s.notesMaxCount)}
+                          onChange={(e) => set("notesMaxCount", typedNumber(e.target.value, true))}
+                          {...field("notesMaxCount")}
+                        />
+                      </Row>
+                      <Row id={fid("nmt")} label="Max note tokens" help="About how many tokens all the notes may take in that prompt, next to Max notes (4 characters is about 1 token)." {...row("notesMaxTokens")}>
+                        <input
+                          id={fid("nmt")}
+                          type="number"
+                          min={NOTE_BUDGET_LIMITS.maxTokens.min}
+                          max={NOTE_BUDGET_LIMITS.maxTokens.max}
+                          step={100}
+                          className={inputClass}
+                          value={numberText(s.notesMaxTokens)}
+                          onChange={(e) => set("notesMaxTokens", typedNumber(e.target.value, true))}
+                          {...field("notesMaxTokens")}
+                        />
+                      </Row>
+                    </>
+                  ) : <Loading label="Loading project note defaults" />}
+                </Panel>
               ) : !s ? (
                 <Panel section={category}><Loading label="Loading settings" /></Panel>
               ) : category === "orchestrator" ? (
@@ -726,7 +781,7 @@ export function SettingsDialog({
                       id={fid("om")}
                       label="Model"
                       help="The Claude model the Coordinator chat runs on."
-                      more="Its quick questions use it too, unless Quick questions below picks one. Pick a model or alias, or enter a custom model ID."
+                      more="Its quick questions use it too, unless Quick questions in Shared settings picks one. Pick a model or alias, or enter a custom model ID."
                       {...row("orchestratorModel")}
                     >
                       <ModelPicker id={fid("om")} value={s.orchestratorModel} onChange={(v) => set("orchestratorModel", v)} testId="orchestrator-model" customInputProps={field("orchestratorModel")} />
@@ -743,21 +798,6 @@ export function SettingsDialog({
                     />
                   </Row>
                   <CoordinatorEnvRow fid={fid} codex={s.orchestratorCli === "codex"} />
-                  <Row
-                    id={fid("oac")}
-                    label="Auto-compact"
-                    help="Compacts the Coordinator and every Captain between turns once context usage passes this." more={`A summary is saved to the compaction log first and shown again after the compaction. Default: ${DEFAULT_AUTOCOMPACT_TOKENS / 1000}k tokens; every turn re-sends the whole context, so a lower threshold makes turns cheaper. Off: only the CLI's own last-resort compaction near the window limit.`}
-                    {...row("orchestratorAutoCompact")}
-                  >
-                    <AutoCompactControl
-                      id={fid("oac")}
-                      label="Coordinator auto-compact"
-                      value={s.orchestratorAutoCompact}
-                      onChange={(v) => set("orchestratorAutoCompact", v)}
-                      tokens={DEFAULT_AUTOCOMPACT_TOKENS}
-                      field={field("orchestratorAutoCompact")}
-                    />
-                  </Row>
                   {/* Relay turns switch to a lighter Claude model; a Coordinator on Codex keeps its one model. */}
                   {s.orchestratorCli !== "codex" && (
                     <Row
@@ -805,11 +845,9 @@ export function SettingsDialog({
                       </div>
                     </Row>
                   )}
-                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Project Captains</h4>
-                  <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
-                    Each project's Captain wakes on its task events, so it runs far more often than the Coordinator. Set its agent, model and effort separately to tune that cost.
-                    Captains share the auto-compact threshold above. The icon below is every Captain's look; a project can pick its own in its settings.
-                  </p>
+                </Panel>
+              ) : category === "captains" ? (
+                <Panel section="captains">
                   <Row
                     id={fid("ccli")}
                     label="Captain agent"
@@ -832,7 +870,7 @@ export function SettingsDialog({
                       id={fid("cm")}
                       label="Captain model"
                       help="The Claude model every project Captain runs on."
-                      more="Their quick questions use it too, unless Quick questions below picks one. Pick a model or alias, or enter a custom model ID."
+                      more="Their quick questions use it too, unless Quick questions in Shared settings picks one. Pick a model or alias, or enter a custom model ID."
                       {...row("captainModel")}
                     >
                       <ModelPicker id={fid("cm")} value={s.captainModel} onChange={(v) => set("captainModel", v)} testId="captain-model" customInputProps={field("captainModel")} />
@@ -894,152 +932,6 @@ export function SettingsDialog({
                     {...row("captainIcon")}
                   >
                     <CaptainIconPicker id={fid("cicon")} value={s.captainIcon} onChange={(v) => v && set("captainIcon", v)} testId="captain-icon" />
-                  </Row>
-                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">When a task's PR merges</h4>
-                  <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
-                    Box Yard checks open PRs with GitHub about once a minute, with each project's own token. A project can turn either of these off (or on) in its settings, and a task can stay open from its details (ⓘ). Hooks on "PR merged" still run too, right after.
-                  </p>
-                  <Row
-                    id={fid("adm")}
-                    label="Done when its PR merges"
-                    help="When a task's pull request merges and its turn is over (it's idle or waiting for review), it moves to done and its workspace is archived, as Mark done does." more="It stays as it is while messages are queued for it, while it has another PR open, or when it's set to stay open. Turning it on also moves resting tasks whose PR has already merged. Off: a merged PR leaves its task idle until you mark it done. Messaging a done task picks it back up."
-                    {...row("autoDoneOnMerge")}
-                  >
-                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
-                      <input id={fid("adm")} type="checkbox" checked={s.autoDoneOnMerge ?? true} onChange={(e) => set("autoDoneOnMerge", e.target.checked)} data-testid="auto-done-on-merge" />
-                      {(s.autoDoneOnMerge ?? true) ? "On: a merged PR moves its task to done" : "Off: you mark tasks done yourself"}
-                    </label>
-                  </Row>
-                  <Row
-                    id={fid("cim")}
-                    label="Close the issues it names"
-                    help="When a PR merges into a branch other than the repo's default (an epic branch), Box Yard closes the issues it names with Fixes, Closes or Resolves #N."
-                    more="GitHub closes them itself only on a merge into the default branch. Box Yard closes open issues of the same repo only, never PRs or other repos' issues, each with a comment linking the PR."
-                    {...row("closeIssuesOnMerge")}
-                  >
-                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
-                      <input id={fid("cim")} type="checkbox" checked={s.closeIssuesOnMerge ?? true} onChange={(e) => set("closeIssuesOnMerge", e.target.checked)} data-testid="close-issues-on-merge" />
-                      {(s.closeIssuesOnMerge ?? true) ? "On: closed after a merge into an epic branch, with a comment" : "Off: only GitHub closes them (default branch)"}
-                    </label>
-                  </Row>
-                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Quick questions</h4>
-                  <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
-                    A task's side questions, and Reply and Ask on the Coordinator's and Captains' messages. Each one answers read-only beside its chat, which never sees it. By
-                    default they run on their chat's model and effort; a small model like Haiku answers sooner and costs less.
-                  </p>
-                  <Row
-                    id={fid("qqm")}
-                    label="Quick question model"
-                    changed={changed.includes("quickQuestionModel")}
-                    help="The Claude model quick questions run on." more="Same as chat: the Coordinator's model in its chat and for a task's side questions, the Captain model in a Captain's chat. Another model can't reuse the chat's prompt cache, so a thread's first answer reads the chat's whole context again, which is cheap on Haiku. A chat on Codex keeps its own model."
-                    hint={
-                      <>
-                        {/* The option says only "Same as chat", so it fits a phone: which model that is goes here. */}
-                        {!s.quickQuestionModel && (
-                          <span className="basis-full text-xs text-zinc-500" data-testid="quick-question-model-resolved">
-                            {s.orchestratorModel === s.captainModel ? `Uses ${modelName(s.orchestratorModel)}.` : `Uses ${modelName(s.orchestratorModel)} for the Coordinator, ${modelName(s.captainModel)} for Captains.`}
-                          </span>
-                        )}
-                        {row("quickQuestionModel").hint}
-                      </>
-                    }
-                  >
-                    <ModelPicker
-                      id={fid("qqm")}
-                      value={s.quickQuestionModel}
-                      onChange={(v) => set("quickQuestionModel", v)}
-                      defaultLabel="Same as chat"
-                      testId="quick-question-model"
-                      customInputProps={field("quickQuestionModel")}
-                    />
-                  </Row>
-                  <Row
-                    id={fid("qqe")}
-                    label="Quick question effort"
-                    help="How hard quick questions think before answering. Same as chat: the Coordinator's or Captain effort above."
-                    {...row("quickQuestionEffort")}
-                  >
-                    <EffortPicker
-                      id={fid("qqe")}
-                      value={s.quickQuestionEffort}
-                      onChange={(v) => set("quickQuestionEffort", v as Settings["quickQuestionEffort"])}
-                      model={s.quickQuestionModel}
-                      effective={s.quickQuestionEffort || s.orchestratorEffort}
-                      lead={<option value="">Same as chat{s.orchestratorEffort === s.captainEffort ? ` (${EFFORT_LABEL[s.orchestratorEffort]})` : ""}</option>}
-                      testId="quick-question-effort"
-                    />
-                  </Row>
-                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Project notes</h4>
-                  <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
-                    Every agent in a project starts with its notes. Agents only suggest notes; each project's Captain curates them into a small set of lasting rules, and you can edit
-                    them on the project's Notes tab.
-                  </p>
-                  <Row
-                    id={fid("nre")}
-                    label="Notes retro"
-                    help="When a task's PR merges, or a task without a PR ends done, its project's Captain decides on each note suggestion the agent left."
-                    more="It accepts, merges or rejects each one, with a one-line reason. Nobody needs to approve them; the Notes tab shows what was decided."
-                    {...row("notesRetroEnabled")}
-                  >
-                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
-                      <input id={fid("nre")} type="checkbox" checked={s.notesRetroEnabled} onChange={(e) => set("notesRetroEnabled", e.target.checked)} data-testid="notes-retro" />
-                      {s.notesRetroEnabled ? "On: Captains curate suggestions" : "Off: suggestions stay pending until it's on again"}
-                    </label>
-                  </Row>
-                  <Row
-                    id={fid("nmc")}
-                    label="Max notes"
-                    help="Most notes an agent's first prompt gets; Captains keep their project under it." more="Over it, agents get the newest notes that fit, their prompt says how many were left out, and the Captain is asked to prune. A project can set its own on its Settings tab."
-                    {...row("notesMaxCount")}
-                  >
-                    <input
-                      id={fid("nmc")}
-                      type="number"
-                      min={NOTE_BUDGET_LIMITS.maxNotes.min}
-                      max={NOTE_BUDGET_LIMITS.maxNotes.max}
-                      className={inputClass}
-                      value={numberText(s.notesMaxCount)}
-                      onChange={(e) => set("notesMaxCount", typedNumber(e.target.value, true))}
-                      {...field("notesMaxCount")}
-                    />
-                  </Row>
-                  <Row id={fid("nmt")} label="Max note tokens" help="About how many tokens all the notes may take in that prompt, next to Max notes (4 characters is about 1 token)." {...row("notesMaxTokens")}>
-                    <input
-                      id={fid("nmt")}
-                      type="number"
-                      min={NOTE_BUDGET_LIMITS.maxTokens.min}
-                      max={NOTE_BUDGET_LIMITS.maxTokens.max}
-                      step={100}
-                      className={inputClass}
-                      value={numberText(s.notesMaxTokens)}
-                      onChange={(e) => set("notesMaxTokens", typedNumber(e.target.value, true))}
-                      {...field("notesMaxTokens")}
-                    />
-                  </Row>
-                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">New comments on open PRs</h4>
-                  <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
-                    A task with an open PR shows how many comments were written since you last opened the PR from a link in Box Yard. Opening the PR again reads them.
-                  </p>
-                  <Row
-                    id={fid("pcm")}
-                    label="New PR comments"
-                    help="How often Box Yard asks GitHub, in the background, for the comments on every open PR. An open task's own PR is also asked when you open the task and every minute while it stays open."
-                    more={`Counted: conversation comments, reviews with a summary and comments in unresolved review threads, written after your last visit (all of them for a PR you never opened from here). Not counted: the PR author's and the project's GitHub account's own comments, resolved threads, and merged or closed PRs. Every ${PR_COMMENT_MINUTES.default} minutes costs about 12 of a token's 5,000 GitHub points an hour per 100 open PRs, plus half a point for each PR that changed; it pauses by itself when a token runs low. Off never asks and hides the counts.`}
-                    {...row("prCommentMinutes")}
-                  >
-                    <Select
-                      id={fid("pcm")}
-                      className="w-full"
-                      value={String(s.prCommentMinutes ?? PR_COMMENT_MINUTES.default)}
-                      onChange={(e) => set("prCommentMinutes", Number(e.target.value))}
-                      data-testid="pr-comment-minutes"
-                    >
-                      {PR_COMMENT_MINUTES.options.map((m) => (
-                        <option key={m} value={m}>
-                          {prCommentMinutesLabel(m)}
-                        </option>
-                      ))}
-                    </Select>
                   </Row>
                 </Panel>
               ) : category === "agents" ? (
@@ -1135,18 +1027,6 @@ export function SettingsDialog({
                     <AutoCompactControl id={fid("aac")} label="Agent auto-compact" value={s.agentAutoCompact} onChange={(v) => set("agentAutoCompact", v)} field={field("agentAutoCompact")} />
                   </Row>
                   <Row
-                    id={fid("ctel")}
-                    label="Claude Code usage telemetry"
-                    help="Off by default. With it on, Claude Code sends Anthropic usage telemetry and holds every run open about 0.6 s after its answer to flush it. Off saves that on each turn of agents, Captains, the Coordinator and side threads. Box Yard's token and cost tracking reads the CLI's own result line, so it works either way."
-                    more="Off sets DISABLE_TELEMETRY=1 and CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF=1 on Claude runs, so the CLI keeps the feature flags it last cached. It applies from the next turn. Codex, Cursor and OpenCode runs are unchanged."
-                    {...row("claudeTelemetry")}
-                  >
-                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
-                      <input id={fid("ctel")} type="checkbox" checked={s.claudeTelemetry ?? false} onChange={(e) => set("claudeTelemetry", e.target.checked)} data-testid="claude-telemetry" />
-                      {(s.claudeTelemetry ?? false) ? "On: turns end about 0.6 s later" : "Off: turns end about 0.6 s sooner"}
-                    </label>
-                  </Row>
-                  <Row
                     id={fid("smd")}
                     label="Sub-task depth"
                     help="How deep sub-tasks may nest. An agent splits its work with spawn_subtasks; each sub-task runs as a task of its own and reports back. 1: a sub-task can't start its own."
@@ -1175,6 +1055,61 @@ export function SettingsDialog({
                       {...field("subtaskMaxChildren")}
                     />
                   </Row>
+                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">When a task's PR merges</h4>
+                  <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
+                    Box Yard checks open PRs with GitHub about once a minute, with each project's own token. A project can turn either of these off (or on) in its settings, and a task can stay open from its details (ⓘ). Hooks on "PR merged" still run too, right after.
+                  </p>
+                  <Row
+                    id={fid("adm")}
+                    label="Done when its PR merges"
+                    help="When a task's pull request merges and its turn is over (it's idle or waiting for review), it moves to done and its workspace is archived, as Mark done does." more="It stays as it is while messages are queued for it, while it has another PR open, or when it's set to stay open. Turning it on also moves resting tasks whose PR has already merged. Off: a merged PR leaves its task idle until you mark it done. Messaging a done task picks it back up."
+                    {...row("autoDoneOnMerge")}
+                  >
+                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
+                      <input id={fid("adm")} type="checkbox" checked={s.autoDoneOnMerge ?? true} onChange={(e) => set("autoDoneOnMerge", e.target.checked)} data-testid="auto-done-on-merge" />
+                      {(s.autoDoneOnMerge ?? true) ? "On: a merged PR moves its task to done" : "Off: you mark tasks done yourself"}
+                    </label>
+                  </Row>
+                  <Row
+                    id={fid("cim")}
+                    label="Close the issues it names"
+                    help="When a PR merges into a branch other than the repo's default (an epic branch), Box Yard closes the issues it names with Fixes, Closes or Resolves #N."
+                    more="GitHub closes them itself only on a merge into the default branch. Box Yard closes open issues of the same repo only, never PRs or other repos' issues, each with a comment linking the PR."
+                    {...row("closeIssuesOnMerge")}
+                  >
+                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
+                      <input id={fid("cim")} type="checkbox" checked={s.closeIssuesOnMerge ?? true} onChange={(e) => set("closeIssuesOnMerge", e.target.checked)} data-testid="close-issues-on-merge" />
+                      {(s.closeIssuesOnMerge ?? true) ? "On: closed after a merge into an epic branch, with a comment" : "Off: only GitHub closes them (default branch)"}
+                    </label>
+                  </Row>
+                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">New comments on open PRs</h4>
+                  <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
+                    A task with an open PR shows how many comments were written since you last opened the PR from a link in Box Yard. Opening the PR again reads them.
+                  </p>
+                  <Row
+                    id={fid("pcm")}
+                    label="New PR comments"
+                    help="How often Box Yard asks GitHub, in the background, for the comments on every open PR. An open task's own PR is also asked when you open the task and every minute while it stays open."
+                    more={`Counted: conversation comments, reviews with a summary and comments in unresolved review threads, written after your last visit (all of them for a PR you never opened from here). Not counted: the PR author's and the project's GitHub account's own comments, resolved threads, and merged or closed PRs. Every ${PR_COMMENT_MINUTES.default} minutes costs about 12 of a token's 5,000 GitHub points an hour per 100 open PRs, plus half a point for each PR that changed; it pauses by itself when a token runs low. Off never asks and hides the counts.`}
+                    {...row("prCommentMinutes")}
+                  >
+                    <Select
+                      id={fid("pcm")}
+                      className="w-full"
+                      value={String(s.prCommentMinutes ?? PR_COMMENT_MINUTES.default)}
+                      onChange={(e) => set("prCommentMinutes", Number(e.target.value))}
+                      data-testid="pr-comment-minutes"
+                    >
+                      {PR_COMMENT_MINUTES.options.map((m) => (
+                        <option key={m} value={m}>
+                          {prCommentMinutesLabel(m)}
+                        </option>
+                      ))}
+                    </Select>
+                  </Row>
+                </Panel>
+              ) : category === "shared" ? (
+                <Panel section="shared">
                   <Row
                     id={fid("on")}
                     label="Your name"
@@ -1191,6 +1126,80 @@ export function SettingsDialog({
                       onChange={(e) => set("ownerName", e.target.value || (current?.sources.ownerName === "default" ? current.settings.ownerName : ""))}
                       {...field("ownerName")}
                     />
+                  </Row>
+                  <Row
+                    id={fid("oac")}
+                    label="Auto-compact"
+                    help="Compacts the Coordinator and every Captain between turns once context usage passes this." more={`A summary is saved to the compaction log first and shown again after the compaction. Default: ${DEFAULT_AUTOCOMPACT_TOKENS / 1000}k tokens; every turn re-sends the whole context, so a lower threshold makes turns cheaper. Off: only the CLI's own last-resort compaction near the window limit.`}
+                    {...row("orchestratorAutoCompact")}
+                  >
+                    <AutoCompactControl
+                      id={fid("oac")}
+                      label="Coordinator and Captains auto-compact"
+                      value={s.orchestratorAutoCompact}
+                      onChange={(v) => set("orchestratorAutoCompact", v)}
+                      tokens={DEFAULT_AUTOCOMPACT_TOKENS}
+                      field={field("orchestratorAutoCompact")}
+                    />
+                  </Row>
+                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Quick questions</h4>
+                  <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
+                    A task's side questions, and Reply and Ask on the Coordinator's and Captains' messages. Each one answers read-only beside its chat, which never sees it. By
+                    default they run on their chat's model and effort; a small model like Haiku answers sooner and costs less.
+                  </p>
+                  <Row
+                    id={fid("qqm")}
+                    label="Quick question model"
+                    changed={changed.includes("quickQuestionModel")}
+                    help="The Claude model quick questions run on." more="Same as chat: the Coordinator's model in its chat and for a task's side questions, the Captain model in a Captain's chat. Another model can't reuse the chat's prompt cache, so a thread's first answer reads the chat's whole context again, which is cheap on Haiku. A chat on Codex keeps its own model."
+                    hint={
+                      <>
+                        {/* The option says only "Same as chat", so it fits a phone: which model that is goes here. */}
+                        {!s.quickQuestionModel && (
+                          <span className="basis-full text-xs text-zinc-500" data-testid="quick-question-model-resolved">
+                            {s.orchestratorModel === s.captainModel ? `Uses ${modelName(s.orchestratorModel)}.` : `Uses ${modelName(s.orchestratorModel)} for the Coordinator, ${modelName(s.captainModel)} for Captains.`}
+                          </span>
+                        )}
+                        {row("quickQuestionModel").hint}
+                      </>
+                    }
+                  >
+                    <ModelPicker
+                      id={fid("qqm")}
+                      value={s.quickQuestionModel}
+                      onChange={(v) => set("quickQuestionModel", v)}
+                      defaultLabel="Same as chat"
+                      testId="quick-question-model"
+                      customInputProps={field("quickQuestionModel")}
+                    />
+                  </Row>
+                  <Row
+                    id={fid("qqe")}
+                    label="Quick question effort"
+                    help="How hard quick questions think before answering. Same as chat: the effort set in Coordinator or Captains."
+                    {...row("quickQuestionEffort")}
+                  >
+                    <EffortPicker
+                      id={fid("qqe")}
+                      value={s.quickQuestionEffort}
+                      onChange={(v) => set("quickQuestionEffort", v as Settings["quickQuestionEffort"])}
+                      model={s.quickQuestionModel}
+                      effective={s.quickQuestionEffort || s.orchestratorEffort}
+                      lead={<option value="">Same as chat{s.orchestratorEffort === s.captainEffort ? ` (${EFFORT_LABEL[s.orchestratorEffort]})` : ""}</option>}
+                      testId="quick-question-effort"
+                    />
+                  </Row>
+                  <Row
+                    id={fid("ctel")}
+                    label="Claude Code usage telemetry"
+                    help="Off by default. With it on, Claude Code sends Anthropic usage telemetry and holds every run open about 0.6 s after its answer to flush it. Off saves that on each turn of agents, Captains, the Coordinator and side threads. Box Yard's token and cost tracking reads the CLI's own result line, so it works either way."
+                    more="Off sets DISABLE_TELEMETRY=1 and CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF=1 on Claude runs, so the CLI keeps the feature flags it last cached. It applies from the next turn. Codex, Cursor and OpenCode runs are unchanged."
+                    {...row("claudeTelemetry")}
+                  >
+                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
+                      <input id={fid("ctel")} type="checkbox" checked={s.claudeTelemetry ?? false} onChange={(e) => set("claudeTelemetry", e.target.checked)} data-testid="claude-telemetry" />
+                      {(s.claudeTelemetry ?? false) ? "On: turns end about 0.6 s later" : "Off: turns end about 0.6 s sooner"}
+                    </label>
                   </Row>
                 </Panel>
               ) : category === "limits" ? (

@@ -698,7 +698,7 @@ function ProjectIconPicker({
 
 /**
  * The project's Captain icon (shared/captainIcons.ts): one picked here, or Use default, which is the project's image if
- * it has one, else Settings › Coordinator › Captain icon. Under it, which one the Captain shows as the form stands, and
+ * it has one, else Settings › Captains › Captain icon. Under it, which one the Captain shows as the form stands, and
  * why. Places that show the project itself keep its image either way.
  */
 function ProjectCaptainIconField({
@@ -727,8 +727,8 @@ function ProjectCaptainIconField({
   const globalName = captainIconInfo(global)?.label ?? "Captain's cap"
   const shows = pending ? "Once you save, its Captain shows" : "Its Captain shows"
   const settings = (
-    <SettingsLink section="orchestrator" testId="project-captain-icon-settings">
-      Settings › Coordinator
+    <SettingsLink section="captains" testId="project-captain-icon-settings">
+      Settings › Captains
     </SettingsLink>
   )
   const fallback: CaptainIconDefault = image
@@ -1431,7 +1431,7 @@ function ProjectSettingsForm({
                 id="project-auto-done-on-merge"
                 label="Done when its PR merges"
                 help="On: when a task's pull request merges and its turn is over, it moves to done and its workspace is archived, as Mark done would."
-                more={<>A task with queued messages or another open PR stays, and one set to stay open in its details (ⓘ) always does. Default: Done when its PR merges in <SettingsLink section="orchestrator">Settings › Coordinator</SettingsLink>.</>}
+                more={<>A task with queued messages or another open PR stays, and one set to stay open in its details (ⓘ) always does. Default: Done when its PR merges in <SettingsLink section="agents">Settings › Tasks and sub-tasks</SettingsLink>.</>}
                 changed={changed("autoDoneOnMerge")}
               >
                 <Select id="project-auto-done-on-merge" className="w-full" value={autoDoneOnMerge} onChange={(e) => setAutoDoneOnMerge(e.target.value as "" | "on" | "off")} data-testid="project-auto-done-on-merge">
@@ -1444,7 +1444,7 @@ function ProjectSettingsForm({
                 id="project-close-issues-on-merge"
                 label="Close the issues it names"
                 help="On: when a task's pull request merges into a branch other than the repo's default (an epic branch), Box Yard closes the open issues of this repo it names with Fixes, Closes or Resolves #N, and comments with a link to the PR."
-                more={<>GitHub already does this for the default branch. Default: Close the issues it names in <SettingsLink section="orchestrator">Settings › Coordinator</SettingsLink>.</>}
+                more={<>GitHub already does this for the default branch. Default: Close the issues it names in <SettingsLink section="agents">Settings › Tasks and sub-tasks</SettingsLink>.</>}
                 changed={changed("closeIssuesOnMerge")}
               >
                 <Select id="project-close-issues-on-merge" className="w-full" value={closeIssuesOnMerge} onChange={(e) => setCloseIssuesOnMerge(e.target.value as "" | "on" | "off")} data-testid="project-close-issues-on-merge">
@@ -1457,7 +1457,7 @@ function ProjectSettingsForm({
           </ProjectPanel>
           <ProjectPanel section="notes" open={tab === "notes"}>
             <div>
-              <Row id="project-notes-max" label="Max notes" help={<>This project's own notes budget for agents' prompts. Blank: {defaults?.notesMaxCount ?? DEFAULT_NOTE_BUDGET.maxNotes} (Max notes in <SettingsLink section="orchestrator">Settings › Coordinator</SettingsLink>).</>} changed={changed("notesMax")}>
+              <Row id="project-notes-max" label="Max notes" help={<>This project's own notes budget for agents' prompts. Blank: {defaults?.notesMaxCount ?? DEFAULT_NOTE_BUDGET.maxNotes} (Max notes in <SettingsLink section="projects">Settings › Projects</SettingsLink>).</>} changed={changed("notesMax")}>
                 <input
                   id="project-notes-max"
                   type="number"

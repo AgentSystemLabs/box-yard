@@ -1,7 +1,7 @@
 // Pure helpers for the settings dialog: its categories, the `?settings=` deep link, and unsaved-change tracking.
 import type { Settings } from "../../../shared/types"
 
-export type SettingsSection = "orchestrator" | "projects" | "agents" | "runners" | "local" | "upstash" | "credentials" | "identities" | "connectors" | "runpod" | "vast" | "daytona" | "docker" | "machines" | "hooks" | "limits" | "costs" | "notifications" | "voice" | "appearance" | "about"
+export type SettingsSection = "orchestrator" | "captains" | "agents" | "shared" | "projects" | "runners" | "local" | "upstash" | "credentials" | "identities" | "connectors" | "runpod" | "vast" | "daytona" | "docker" | "machines" | "hooks" | "limits" | "costs" | "notifications" | "voice" | "appearance" | "about"
 
 export interface SectionInfo {
   key: SettingsSection
@@ -17,43 +17,32 @@ export const SETTINGS_SECTIONS: SectionInfo[] = [
   {
     key: "orchestrator",
     label: "Coordinator",
-    description: "The Coordinator chat and every project's Captain: agent, model, the Coordinator's env vars, icon, notes, compaction, merges.",
-    fields: [
-      "orchestratorCli",
-      "orchestratorModel",
-      "orchestratorCodexModel",
-      "orchestratorEffort",
-      "orchestratorAutoCompact",
-      "orchestratorRelay",
-      "captainCli",
-      "captainModel",
-      "captainCodexModel",
-      "captainEffort",
-      "captainWarmProcess",
-      "captainWarmIdleMinutes",
-      "captainStreamReplies",
-      "captainIcon",
-      "quickQuestionModel",
-      "quickQuestionEffort",
-      "notesRetroEnabled",
-      "notesMaxCount",
-      "notesMaxTokens",
-      "autoDoneOnMerge",
-      "closeIssuesOnMerge",
-      "prCommentMinutes",
-    ],
+    description: "The Coordinator chat's agent, model, effort, env vars and relay turns.",
+    fields: ["orchestratorCli", "orchestratorModel", "orchestratorCodexModel", "orchestratorEffort", "orchestratorRelay"],
+  },
+  {
+    key: "captains",
+    label: "Captains",
+    description: "Defaults for each project's Captain, including its agent, warm process, replies and icon.",
+    fields: ["captainCli", "captainModel", "captainCodexModel", "captainEffort", "captainWarmProcess", "captainWarmIdleMinutes", "captainStreamReplies", "captainIcon"],
+  },
+  {
+    key: "agents",
+    label: "Tasks and sub-tasks",
+    description: "Task agent defaults, sub-task limits and what happens when pull requests merge.",
+    fields: ["agentCli", "agentModel", "agentCodexModel", "agentCursorModel", "agentOpencodeModel", "agentCodexEffort", "agentEffort", "agentRoutingConfig", "agentAutoCompact", "subtaskMaxDepth", "subtaskMaxChildren", "autoDoneOnMerge", "closeIssuesOnMerge", "prCommentMinutes"],
+  },
+  {
+    key: "shared",
+    label: "Shared settings",
+    description: "Your name, quick questions, auto-compaction for the Coordinator and Captains, and Claude Code telemetry.",
+    fields: ["ownerName", "orchestratorAutoCompact", "quickQuestionModel", "quickQuestionEffort", "claudeTelemetry"],
   },
   {
     key: "projects",
     label: "Projects",
-    description: "Each project's repo, env vars, identity, runner and limits, in its own form.",
-    fields: [],
-  },
-  {
-    key: "agents",
-    label: "Box agents",
-    description: "Defaults for the agents that work on tasks: Claude Code, Codex, Cursor or OpenCode.",
-    fields: ["ownerName", "agentCli", "agentModel", "agentCodexModel", "agentCursorModel", "agentOpencodeModel", "agentCodexEffort", "agentEffort", "agentRoutingConfig", "agentAutoCompact", "claudeTelemetry", "subtaskMaxDepth", "subtaskMaxChildren"],
+    description: "Each project's settings, plus defaults for project notes.",
+    fields: ["notesRetroEnabled", "notesMaxCount", "notesMaxTokens"],
   },
   {
     key: "runners",
@@ -193,9 +182,9 @@ export const SETTINGS_SECTIONS: SectionInfo[] = [
 ]
 
 /** One hierarchy drives navigation, provider groups and search breadcrumbs. Leaf IDs keep old deep links working. */
-// Frequent task model choices and capacity come first, then execution, setup and browser preferences.
 export const SETTINGS_GROUPS: { label: string; sections: SettingsSection[] }[] = [
-  { label: "Everyday", sections: ["agents", "limits", "orchestrator", "projects", "voice"] },
+  { label: "Roles", sections: ["orchestrator", "captains", "agents"] },
+  { label: "Everyday", sections: ["shared", "projects", "limits", "voice"] },
   { label: "Boxes & runners", sections: ["runners", "costs"] },
   { label: "Integrations", sections: ["credentials", "identities", "connectors", "hooks"] },
   { label: "App", sections: ["notifications", "appearance", "about"] },
@@ -215,10 +204,10 @@ export function settingsPath(section: SettingsSection): string[] {
 
 /** The URL query param that opens the dialog, e.g. `?settings=limits`. */
 export const SETTINGS_PARAM = "settings"
-export const DEFAULT_SECTION: SettingsSection = "agents"
+export const DEFAULT_SECTION: SettingsSection = "orchestrator"
 
 /** Other words for a section, in `?settings=` links and the command palette. */
-export const ALIASES: Record<string, SettingsSection> = { theme: "appearance", display: "appearance", runner: "runners", where: "runners", providers: "runners", identity: "identities", accounts: "identities", connector: "connectors", mcp: "connectors", oauth: "connectors", integrations: "connectors", gmail: "connectors", signing: "identities", keys: "credentials", credential: "credentials", setup: "credentials", tokens: "credentials", hook: "hooks", automations: "hooks", boxes: "limits", memory: "limits", ram: "limits", agent: "agents", workers: "agents", cost: "costs", usage: "costs", budget: "costs", spend: "costs", meter: "costs", speech: "voice", tts: "voice", gpu: "runners", gpus: "runners", default: "runners", vastai: "vast", "vast.ai": "vast", sandbox: "daytona", sandboxes: "daytona", container: "docker", containers: "docker" }
+export const ALIASES: Record<string, SettingsSection> = { theme: "appearance", display: "appearance", runner: "runners", where: "runners", providers: "runners", identity: "identities", accounts: "identities", connector: "connectors", mcp: "connectors", oauth: "connectors", integrations: "connectors", gmail: "connectors", signing: "identities", keys: "credentials", credential: "credentials", setup: "credentials", tokens: "credentials", hook: "hooks", automations: "hooks", boxes: "limits", memory: "limits", ram: "limits", agent: "agents", workers: "agents", "box agents": "agents", captain: "captains", cost: "costs", usage: "costs", budget: "costs", spend: "costs", meter: "costs", speech: "voice", tts: "voice", gpu: "runners", gpus: "runners", default: "runners", vastai: "vast", "vast.ai": "vast", sandbox: "daytona", sandboxes: "daytona", container: "docker", containers: "docker" }
 
 /** The section a `?settings=` value points at; unknown or empty values fall back to the first one. */
 export function parseSection(value: string | null | undefined): SettingsSection {

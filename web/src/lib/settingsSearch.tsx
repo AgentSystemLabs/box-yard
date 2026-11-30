@@ -23,7 +23,7 @@ export function matchesSetting(field: SearchableSetting, words: string[]) {
 function aliases(label: string, category: SettingsSection) {
   return [
     settingsRoot(category) === "runners" ? "runner provider where" : "",
-    category === "agents" ? "runner where workers" : "",
+    category === "agents" ? "runner where workers box agents" : "",
     category === "voice" ? "speak speech audio tts" : "",
     /signing|signed|signature/i.test(label) ? "gpg signing signature ssh commits" : "",
     /where agents run|locally/i.test(label) ? "runner where local computer" : "",

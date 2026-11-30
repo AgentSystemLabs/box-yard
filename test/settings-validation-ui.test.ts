@@ -178,7 +178,7 @@ describe("Settings validation", () => {
   })
 
   it("checks names and custom model IDs, and says which size's rate is off", async () => {
-    section = "agents"
+    section = "shared"
     render()
     type(input("ownerName"), "  ")
     expect(errorOf(input("ownerName"))).toBe("Enter a name.")
@@ -187,7 +187,7 @@ describe("Settings validation", () => {
     type(input("costRates.boxActiveCpuHourlyUsd.medium"), "-1")
     expect(errorOf(input("costRates.boxActiveCpuHourlyUsd.medium"))).toBe("Medium: Enter an amount from 0 to 1,000,000.")
     expect(problems()).toBe("Fix 2 fields to save")
-    expect(navMark("agents")).toBe("Needs a fix")
+    expect(navMark("shared")).toBe("Needs a fix")
 
     // Save starts with the section on screen.
     await click(saveButton())
