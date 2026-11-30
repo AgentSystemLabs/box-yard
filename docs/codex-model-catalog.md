@@ -1,33 +1,38 @@
-# Codex model catalog verification
+# Codex model catalog
 
-Updated 2026-11-23 from this machine's `~/.codex/models_cache.json`. That file reports `client_version: 0.171.0` and `fetched_at` **2026-11-23T17:39:42Z**. Only model metadata was read. No credentials, live Settings, token refresh, or model request was made. The earlier snapshot was codex-cli 0.159.2 on 2026-11-03.
+Box Yard asks the Codex CLI installed on its server for picker-visible models and their reasoning options over the [app-server `model/list` method](https://learn.chatgpt.com/docs/app-server#list-models-modellist). It uses the CLI's default provider and login and doesn't start a conversation or a turn. The CLI may itself use a bundled or cached catalog. A task on a different runner or account can have different availability.
 
-The Settings select lists `latest`, then every `visibility: list` entry from that cache, in the cache's priority order:
+The web app and task routing share this list. Box Yard caches a successful discovery for an hour. If discovery fails it uses its built-in snapshot (below) and retries on demand after a minute. Hidden models are not offered. A saved model that isn't listed is kept, and a saved effort that isn't supported remains visible with a warning. Neither is silently rewritten.
 
-| CLI model name | Supported CLI reasoning values |
-| --- | --- |
-| `latest` | low, medium, high, xhigh, max, ultra |
-| `gpt-6.2-sol` | low, medium, high, xhigh, max, ultra |
-| `gpt-6.2-astra` | low, medium, high, xhigh, max, ultra |
-| `gpt-6.1-terra` | low, medium, high, xhigh, max, ultra |
-| `gpt-6.1-sol` | low, medium, high, xhigh, max, ultra |
-| `gpt-6-astra` | low, medium, high, xhigh, max, ultra |
-| `gpt-6-sol` | low, medium, high, xhigh, max, ultra |
-| `gpt-6-luna` | low, medium, high, xhigh, max |
-| `gpt-5.6-sol` | low, medium, high, xhigh, max, ultra |
-| `gpt-5.6-terra` | low, medium, high, xhigh, max, ultra |
-| `gpt-5.6-luna` | low, medium, high, xhigh, max |
+## Latest
 
-Hidden entries `gpt-reserve` and `codex-auto-review` are excluded. `latest` is a Box Yard setting, not a CLI id. Saving it stores the string `latest`. `codexModel` resolves it when a turn launches, to `gpt-6.2-sol`: catalog priority 1, and the Codex CLI's default in this cache. GPT-6.2 Astra stays an explicit pick. There is no environment variable for this. A saved concrete id, including `gpt-6.1-sol`, stays pinned. The built-in default for a Codex task that never picked a model remains **gpt-6.1-sol / xhigh**. Claude's defaults are unchanged.
+Every Codex picker (Settings, New task and the composer's `!codex` list) offers **Latest** first, above whichever list it shows, live or the snapshot. `latest` is a Box Yard setting, not a CLI ID. Saving it stores the string `latest`, in Settings or on the task, and `codexModel` resolves it to `gpt-6.2-sol` when a turn launches. That target is a constant, not a catalog lookup: GPT-6.2 Sol was priority 1 and the CLI's default in the codex-cli 0.171.0 cache, so a CLI older than 0.171 may not have it. **Codex CLI default** is different: it sends no model, so the installed CLI picks. A saved concrete ID, including `gpt-6.1-sol`, stays pinned, and GPT-6.2 Astra stays an explicit pick.
 
-[Official Codex models documentation](https://learn.chatgpt.com/docs/models) confirmed 6.1 Sol, Astra, 6.1 Terra and Luna CLI names on 2026-11-03, the `--model`/`-m` argument, and model-dependent Max/Ultra availability. Terra requires CLI 0.159.0+. [The public API Sol page](https://developers.openai.com/api/docs/models/gpt-6.1-sol) documents low, medium, high, xhigh and max. Ultra is a **Codex delegation mode**, not a public API reasoning value. The 6.2 rows above are the 2026-11-23 cache's `gpt-6.2-sol` and `gpt-6.2-astra`, in that priority order. This pass did not re-read the public docs for their effort values; the cache lists low through ultra for both.
+## Box agent defaults and routing
 
-The cached 5.6 names are account/CLI catalog entries; this discovery does **not** establish their public API IDs or alias targets. They are labeled as CLI catalog choices. No alias targets are guessed. A cached list is a dated snapshot, not a guarantee of another account's entitlement or a remote box's installed version. No live authenticated model request or token refresh was attempted; this snapshot does not establish the current health of remote authentication. The app ships this snapshot and does not query credentials to refresh it.
+**Settings › Box agents › Codex default model** and **Codex default effort** are editable even when the default harness is not Codex. Box Yard's built-in defaults are still `gpt-6.1-sol` and `xhigh`. Selecting **Codex CLI default** leaves the model to Codex, while Box Yard still sends the configured effort. The picker shows Codex's recommended effort separately when the CLI supplies one. Claude's settings are independent.
 
-## Saved choices and routing
+In a Coordinator or Captain chat, “use Codex” and “use Sol” without a version or an effort mean to choose the Codex harness and leave its model and effort unpinned. The normal routing precedence applies. An explicit “latest Sol” request resolves the task's `sol` shorthand at launch to the newest versioned Sol ID in the catalog Box Yard has. A concrete model ID stays pinned. An exact effort, a project routing override, and the **Let the Coordinator decide** mode continue to work as before.
 
-Only the selected harness's controls are visible. Changing the harness, model or effort stays in the Settings draft until Save. Separate Claude and Codex fields keep each draft when switching.
+## Verified on 2026-11-29
 
-Existing explicit Codex models, including the empty “Codex CLI default” choice, are retained. A saved name absent from the snapshot stays selectable with an unverified warning; users explicitly select its replacement. Syntax validation still rejects Claude names and malformed new writes. Unsupported model/effort pairs stay visible with a warning instead of silently changing the effort.
+`codex-cli 0.167.1` returned these entries from `model/list` with `includeHidden: false`. It marked GPT-6.2 Sol as the recommended default model.
 
-An existing explicit `agentEffort` initializes Codex's effective effort. Reads do not migrate the store; saving Codex's effort or subsequently editing Claude's effort preserves that value independently. Unset Codex effort resolves to xhigh, including when the project selects Codex while the global harness is Claude. Task and project routing choices retain priority; saved harness settings beat YAML defaults/fallback, which beat the built-in defaults. The runner receives the resolved model and `model_reasoning_effort`. No live settings migration runs.
+| CLI model ID | Supported efforts | Recommended effort |
+| --- | --- | --- |
+| `gpt-6.2-sol` | low, medium, high, xhigh, max, ultra | low |
+| `gpt-6.2-astra` | low, medium, high, xhigh, max, ultra | low |
+| `gpt-6.1-terra` | low, medium, high, xhigh, max, ultra | low |
+| `gpt-6.1-sol` | low, medium, high, xhigh, max, ultra | low |
+| `gpt-6-astra` | low, medium, high, xhigh, max, ultra | medium |
+| `gpt-6-sol` | low, medium, high, xhigh, max, ultra | medium |
+| `gpt-6-luna` | low, medium, high, xhigh, max | medium |
+| `gpt-5.6-sol` | low, medium, high, xhigh, max, ultra | low |
+| `gpt-5.6-terra` | low, medium, high, xhigh, max, ultra | medium |
+| `gpt-5.6-luna` | low, medium, high, xhigh, max | medium |
+
+These are Codex CLI values, not a guarantee of OpenAI API availability. Ultra is a Codex mode, not a public API reasoning effort.
+
+## Built-in snapshot
+
+When discovery fails, Box Yard offers the same IDs, efforts and order as the table above, without recommended efforts. They were read on 2026-11-23 from a `~/.codex/models_cache.json` that reports `client_version: 0.171.0` and `fetched_at` 2026-11-23T17:39:42Z. Only model metadata was read. Hidden entries `gpt-reserve` and `codex-auto-review` are excluded.

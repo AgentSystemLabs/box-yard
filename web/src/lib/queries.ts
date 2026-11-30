@@ -27,7 +27,7 @@ import { GPU_POD_NOUN, gpuBoxProvider } from "../../../shared/gpu"
 import type { DockerImageBuild, DockerStatus, ProjectDocker } from "../../../shared/docker"
 import type { MachineSettings, MachineStatus, MachinesStatus } from "../../../shared/machines"
 import type { DefaultProvider, Runner } from "../../../shared/runner"
-import { AGENT_CLI_LABEL, DEFAULT_AGENT_CLI, canSteer, type AgentCli, type CursorModelList } from "../../../shared/agentCli"
+import { AGENT_CLI_LABEL, DEFAULT_AGENT_CLI, canSteer, type AgentCli, type CodexModelCatalog, type CursorModelList } from "../../../shared/agentCli"
 import type { TaskContinuation } from "../../../shared/taskContinuation"
 import type { ProjectColor } from "../../../shared/projectColors"
 import { setTtsInfo } from "./tts"
@@ -120,6 +120,7 @@ export const keys = {
   setupRepos: ["setup-repos"] as const,
   /** Cursor's models as its CLI lists them on the server (GET /api/cursor/models), for Settings › Box agents. */
   cursorModels: ["cursor-models"] as const,
+  codexModels: ["codex-models"] as const,
   notifications: ["notifications"] as const,
   usage: ["usage"] as const,
   /** Each login's subscription limits (GET /api/limits); the "limits" event refetches it. */
@@ -788,6 +789,16 @@ const harnessTargetsQuery = (projectId: string | null, runsOn: string | null) =>
  */
 export function useCursorModels(enabled = true) {
   return useQuery({ queryKey: keys.cursorModels, queryFn: () => api<CursorModelList>("/api/cursor/models"), enabled, staleTime: 10 * 60_000, retry: false })
+}
+
+export function useCodexModels(enabled = true) {
+  return useQuery({
+    queryKey: keys.codexModels,
+    queryFn: () => api<CodexModelCatalog>("/api/codex/models"),
+    enabled,
+    staleTime: ({ state }) => state.data?.source === "cli" ? 10 * 60_000 : 60_000,
+    retry: false,
+  })
 }
 
 /** Ask the server's CLI for Cursor's list again now (Settings' Refresh). */
@@ -1757,19 +1768,21 @@ export function useSendChat() {
   return useMutation({
     mutationFn: (input: ChatSend) => confirmedSend(qc, keys.chat, input.id, () => api<ChatMessage>("/api/chat", { body: sendBody(input) })),
     onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: keys.chat })
       const undo = () => qc.setQueryData<ChatMessage[]>(keys.chat, (list) => list?.filter((m) => m.id !== input.id || !m.meta?.pending))
       // Mid-turn it shows as queued right away; the server's answer says for sure.
       const queued = Boolean(qc.getQueryData<boolean>(keys.chatBusy) ?? qc.getQueryData<OrchestratorState>(keys.orchestrator)?.busy)
-      qc.setQueryData<ChatMessage[]>(keys.chat, (list) =>
-        upsert(list, {
-          id: input.id,
-          role: "user",
-          content: input.content,
-          meta: { pending: true, ...(input.attachments?.length ? { attachments: input.attachments } : {}), ...pickMeta(input), ...(queued ? { queued: true } : {}) },
-          createdAt: Date.now(),
-        }),
-      )
+      const pending: ChatMessage = {
+        id: input.id,
+        role: "user",
+        content: input.content,
+        meta: { pending: true, ...(input.attachments?.length ? { attachments: input.attachments } : {}), ...pickMeta(input), ...(queued ? { queued: true } : {}) },
+        createdAt: Date.now(),
+      }
+      // Before the first await. Sending scrolls to the latest in the same turn, and that read has to
+      // include this row; waiting for in-flight fetches to cancel left the send one message behind.
+      qc.setQueryData<ChatMessage[]>(keys.chat, (list) => upsert(list, pending))
+      await qc.cancelQueries({ queryKey: keys.chat })
+      qc.setQueryData<ChatMessage[]>(keys.chat, (list) => upsert(list, pending))
       return { undo }
     },
     onError: (err, _v, ctx) => {
@@ -1791,19 +1804,20 @@ export function useSendCaptainMessage(projectId: string) {
     mutationFn: (input: ChatSend & { projectId?: string }) => confirmedSend(qc, keys.captainMessages(input.projectId ?? projectId), input.id, () => api<CaptainMessage>(`/api/projects/${input.projectId ?? projectId}/captain/messages`, { body: sendBody(input) })),
     onMutate: async (input) => {
       const destinationId = input.projectId ?? projectId
-      await qc.cancelQueries({ queryKey: keys.captainMessages(destinationId) })
       const undo = () => qc.setQueryData<CaptainMessage[]>(keys.captainMessages(destinationId), (list) => list?.filter((m) => m.id !== input.id || !m.meta?.pending))
       const queued = Boolean(qc.getQueryData<CaptainState>(keys.captain(destinationId))?.busy)
-      qc.setQueryData<CaptainMessage[]>(keys.captainMessages(destinationId), (list) =>
-        upsert(list, {
-          id: input.id,
-          projectId: destinationId,
-          role: "user",
-          content: input.content,
-          meta: { pending: true, source: "cody", ...(input.attachments?.length ? { attachments: input.attachments } : {}), ...pickMeta(input), ...(queued ? { queued: true } : {}) },
-          createdAt: Date.now(),
-        }),
-      )
+      const pending: CaptainMessage = {
+        id: input.id,
+        projectId: destinationId,
+        role: "user",
+        content: input.content,
+        meta: { pending: true, source: "cody", ...(input.attachments?.length ? { attachments: input.attachments } : {}), ...pickMeta(input), ...(queued ? { queued: true } : {}) },
+        createdAt: Date.now(),
+      }
+      // Same turn as the thread's scroll-to-latest: the row has to be in the cache before the first await.
+      qc.setQueryData<CaptainMessage[]>(keys.captainMessages(destinationId), (list) => upsert(list, pending))
+      await qc.cancelQueries({ queryKey: keys.captainMessages(destinationId) })
+      qc.setQueryData<CaptainMessage[]>(keys.captainMessages(destinationId), (list) => upsert(list, pending))
       return { undo }
     },
     onError: (err, _v, ctx) => {

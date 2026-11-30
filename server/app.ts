@@ -256,6 +256,8 @@ const schemas = {
     gpu: gpuPickSchema,
     /** Run on Claude Code, Codex or Cursor over the project's Agent (Task.agentCli). */
     agentCli: z.enum(AGENT_CLIS).nullish(),
+    /** The PR it reviews (Task.reviewPrUrl): a URL, owner/repo#N or #N; omitted: read from its title and prompt; "" or null: none. */
+    reviewsPr: z.string().trim().max(300).nullish(),
   }),
   message: z.object({
     id: idSchema,
@@ -459,6 +461,7 @@ export function createBoxYard(
     qstash?: QStash | null
     now?: () => number
     github?: TaskManagerDeps["github"]
+    codexModelProbe?: TaskManagerDeps["codexModelProbe"]
     /** Stand-ins for ElevenLabs' HTTP API and OpenAI's Realtime socket (tests). */
     tts?: Pick<TtsOptions, "fetch" | "WebSocket" | "timeoutMs" | "voicesTtlMs">
     /** Stand-ins for the services the setup Test buttons call (tests). GitHub's comes from `github.fetch`. */
@@ -638,7 +641,7 @@ export function createBoxYard(
   const thumbs = new Thumbs()
   // Read the running commit now, before a `git pull` can move HEAD under this process.
   buildInfo()
-  const tasks = new TaskManager({ config: c, store, provider, hub, redis, artifacts, uploads, settings, github: opts.github, gpu, vast, daytona, docker, machines, identities, logins, localMemory: () => machine.memory() })
+  const tasks = new TaskManager({ config: c, store, provider, hub, redis, artifacts, uploads, settings, github: opts.github, codexModelProbe: opts.codexModelProbe, gpu, vast, daytona, docker, machines, identities, logins, localMemory: () => machine.memory() })
   const githubReferences = new GithubReferences({
     project: (id) => store.getProject(id),
     token: opts.github?.token ?? ((id) => c.mock ? null : tasks.githubToken(id) || null),
@@ -657,11 +660,16 @@ export function createBoxYard(
     defaultRunner: (projectId) => (projectId ? store.getProject(projectId)?.runner : null) ?? setup.defaultRunner(),
     harnessModels: async (cli) => {
       const s = settings.get()
-      const [claude, cursor] = await Promise.all([cli === "claude" ? claudeModels.get() : null, cli === "cursor" ? tasks.cursorModels.list() : null])
+      const [claude, cursor, codex] = await Promise.all([
+        cli === "claude" ? claudeModels.get() : null,
+        cli === "cursor" ? tasks.cursorModels.list() : null,
+        cli === "codex" ? tasks.codexModels.get() : null,
+      ])
       return {
         defaults: harnessDefaults(s),
         claude: claude?.models,
         cursor: cursor?.models ?? [],
+        codex: codex?.models,
       }
     },
   }
@@ -1684,7 +1692,8 @@ export function createBoxYard(
   api.post("/setup/test/:key", async (req, res) => {
     const key = String(req.params.key)
     if (!(CREDENTIAL_KEYS as readonly string[]).includes(key)) throw new BadRequestError(`Unknown credential: ${key}`)
-    const { value } = parse(z.object({ value: z.string().max(4000).optional() }).strict(), req.body ?? {})
+    // A login file (Codex auth.json, OpenCode auth.json) is several tokens, far past a key. setup.test applies each credential's own limit.
+    const { value } = parse(z.object({ value: z.string().optional() }).strict(), req.body ?? {})
     res.json(await setup.test(key as CredentialKey, value))
   })
 
@@ -2102,6 +2111,9 @@ export function createBoxYard(
   }
   api.get("/agent-settings", (_req, res) => {
     res.json(settings.info())
+  })
+  api.get("/codex/models", async (_req, res) => {
+    res.json(await tasks.codexModels.get())
   })
   // Cursor's models for Settings › Box agents (server/cursor.ts): `cursor-agent models` on this server, cached for
   // hours; `?refresh=1` asks the CLI again. Never fails: the saved list or Box Yard's snapshot stands in, with why.

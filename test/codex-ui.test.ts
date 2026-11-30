@@ -125,6 +125,15 @@ let host: HTMLElement
 let qc: QueryClient
 let requests: { method: string; url: string; body?: Record<string, unknown> }[]
 let section: SettingsSection
+const liveCatalog = {
+  source: "cli",
+  fetchedAt: 123,
+  models: [
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", efforts: ["low", "high", "ultra"], defaultEffort: "low", isDefault: true },
+    { id: "gpt-6.2-astra", label: "GPT-6.2 Astra", efforts: ["high", "max"], defaultEffort: "high" },
+  ],
+}
+let codexCatalog: typeof liveCatalog | null
 
 function show(el: ReturnType<typeof createElement>) {
   act(() => root.render(createElement(QueryClientProvider, { client: qc }, el)))
@@ -136,6 +145,7 @@ function settings(s: SettingsSection) {
 
 beforeEach(() => {
   requests = []
+  codexCatalog = null
   history.replaceState(null, "", "/")
   qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
   qc.setQueryData(keys.agentSettings, info())
@@ -149,6 +159,7 @@ beforeEach(() => {
     const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
     requests.push({ method, url, body })
     const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200, headers: { "Content-Type": "application/json" } })
+    if (method === "GET" && url === "/api/codex/models" && codexCatalog) return json(codexCatalog)
     if (method === "PUT" && url === "/api/agent-settings") return json(info(body as Partial<Settings>))
     if (method === "PUT" && url === "/api/setup/credentials") return json(setup({ codexAuthJson: saved }))
     if (method === "POST" && url.startsWith("/api/setup/test/")) return json({ ok: true, message: "Codex answered", ms: 900 })
@@ -222,13 +233,26 @@ describe("Settings › Coordinator", () => {
     await saveSettings()
     expect(sent("PUT", "/api/agent-settings")[0]).toMatchObject({ orchestratorCli: "claude", captainCli: "codex", captainCodexModel: "" })
   })
+
+  it("offers the same fetched choices for Coordinator and Captain Codex chats", async () => {
+    codexCatalog = liveCatalog
+    qc.setQueryData(keys.agentSettings, info({ orchestratorCli: "codex", captainCli: "codex" }))
+    settings("orchestrator")
+    await settle()
+    for (const id of ["orchestrator-codex-model", "captain-codex-model"]) {
+      const model = $<HTMLSelectElement>(id)!
+      expect([...model.options].map((o) => o.value)).toEqual(["", "latest", "gpt-6.2-sol", "gpt-6.2-astra"])
+      expect(model.options[0]!.textContent).toContain("Codex CLI default (GPT-6.2 Sol)")
+    }
+    expect(sent("GET", "/api/codex/models")).toHaveLength(1)
+  })
 })
 
 describe("Settings › Box agents", () => {
-  it("shows only the selected harness and keeps separate model/effort drafts through switches and section navigation", async () => {
+  it("keeps separate model/effort drafts through harness switches and section navigation", async () => {
     settings("agents")
     expect($("agent-model")).not.toBeNull()
-    expect($("agent-codex-model")).toBeNull()
+    expect($("agent-codex-model")).not.toBeNull()
     await choose($<HTMLSelectElement>("agent-cli")!, "codex")
     expect($("agent-model")).toBeNull()
     const model = $<HTMLSelectElement>("agent-codex-model")!
@@ -240,7 +264,7 @@ describe("Settings › Box agents", () => {
     await choose(model, "gpt-6-luna")
     await choose($<HTMLSelectElement>("agent-effort")!, "low")
     await choose($<HTMLSelectElement>("agent-cli")!, "claude")
-    expect($("agent-codex-model")).toBeNull()
+    expect($("agent-codex-model")).not.toBeNull()
     expect($<HTMLSelectElement>("agent-effort")!.value).toBe("high")
     expect([...$<HTMLSelectElement>("agent-effort")!.options].map((o) => o.value)).not.toContain("ultra")
     await choose($<HTMLSelectElement>("agent-effort")!, "max")
@@ -252,6 +276,40 @@ describe("Settings › Box agents", () => {
     expect(sent("PUT", "/api/agent-settings")).toEqual([])
     await saveSettings()
     expect(sent("PUT", "/api/agent-settings")[0]).toMatchObject({ agentCli: "codex", agentCodexModel: "gpt-6-luna", agentCodexEffort: "low", agentModel: DEFAULT_SETTINGS.agentModel, agentEffort: "max" })
+  })
+
+  it("shows live models and per-model efforts without switching the default harness, and retains the saved model", async () => {
+    codexCatalog = liveCatalog
+    settings("agents")
+    await settle()
+    expect($<HTMLSelectElement>("agent-cli")!.value).toBe("claude")
+    expect(document.body.textContent).toContain("Codex default effort")
+    const model = $<HTMLSelectElement>("agent-codex-model")!
+    expect([...model.options].map((o) => o.value)).toEqual(["", "gpt-6.1-sol", "latest", "gpt-6.2-sol", "gpt-6.2-astra"])
+    await choose(model, "gpt-6.2-astra")
+    const effort = $<HTMLSelectElement>("agent-codex-effort")!
+    expect([...effort.options].map((o) => o.value)).toEqual(["orchestrator", "xhigh", "high", "max"])
+    expect(document.body.textContent).toContain("Codex recommends High effort for this model.")
+    await choose(effort, "max")
+    await saveSettings()
+    expect(sent("PUT", "/api/agent-settings")[0]).toMatchObject({ agentCli: "claude", agentCodexModel: "gpt-6.2-astra", agentCodexEffort: "max" })
+  })
+
+  it("keeps a saved latest on top of the live models, unflagged, with the efforts of the model it launches", async () => {
+    codexCatalog = liveCatalog
+    qc.setQueryData(keys.agentSettings, info({ agentCodexModel: "latest" }))
+    settings("agents")
+    await settle()
+    const model = $<HTMLSelectElement>("agent-codex-model")!
+    expect(model.value).toBe("latest")
+    expect([...model.options].map((o) => o.value)).toEqual(["", "latest", "gpt-6.2-sol", "gpt-6.2-astra"])
+    expect(model.getAttribute("aria-describedby")).toBe(`${model.id}-help`)
+    expect([...model.options].map((o) => o.textContent).join(" ")).not.toContain("saved, unverified")
+    expect(document.body.textContent).not.toContain("outside the verified Codex catalog")
+    expect(document.body.textContent).toContain("Codex recommends Low effort for this model.")
+    // The saved xhigh is checked against what Latest launches: the live gpt-6.2-sol offers low, high and ultra.
+    expect([...$<HTMLSelectElement>("agent-codex-effort")!.options].map((o) => o.value)).toEqual(["orchestrator", "xhigh", "low", "high", "ultra"])
+    expect(document.body.textContent).toContain("Latest (GPT-6.2 Sol) does not support xhigh.")
   })
 
   it("discards unsaved harness changes when the dialog is reopened", async () => {
@@ -270,7 +328,7 @@ describe("Settings › Box agents", () => {
     act(() => root.render(null))
     settings("agents")
     expect($<HTMLSelectElement>("agent-cli")!.value).toBe("claude")
-    expect($("agent-codex-model")).toBeNull()
+    expect($("agent-codex-model")).not.toBeNull()
     await choose($<HTMLSelectElement>("agent-cli")!, "codex")
     expect($<HTMLSelectElement>("agent-codex-model")!.value).toBe("gpt-6.1-sol")
     expect($<HTMLSelectElement>("agent-effort")!.value).toBe("xhigh")
@@ -439,6 +497,19 @@ describe("New task › Agent", () => {
     act(() => button("Start task")!.click())
     await settle()
     expect(sent("POST", "/api/tasks")[0]).toMatchObject({ projectId: "prj_codex1", agentCli: "claude" })
+  })
+
+  it("offers fetched Codex models and labels default effort from Codex rather than Claude", async () => {
+    codexCatalog = liveCatalog
+    qc.setQueryData(keys.projects, [project({ agentCli: "codex" })])
+    qc.setQueryData(keys.agentSettings, info({ agentCodexModel: "gpt-6.2-sol", agentCodexEffort: "ultra" }))
+    show(createElement(NewTaskDialog, { projectId: "prj_codex1", initialPrompt: "Port the parser", onCancel: () => {}, onDone: () => {} }))
+    await settle()
+    const model = $<HTMLSelectElement>("new-task-model")!
+    const effort = $<HTMLSelectElement>("new-task-effort")!
+    expect([...model.options].map((o) => o.value)).toEqual(["", "latest", "gpt-6.2-sol", "gpt-6.2-astra"])
+    expect(effort.options[0]!.textContent).toBe("Default (Ultra)")
+    expect([...effort.options].map((o) => o.value)).toEqual(["", "low", "high", "ultra"])
   })
 })
 

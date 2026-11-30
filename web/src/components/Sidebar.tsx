@@ -83,8 +83,8 @@ import { BrandLogo } from "./BrandLogo"
 import { SearchButton } from "./CommandPalette"
 import { CUE_DOT, CueDot, ProjectAvatar, TaskStatusIcon, WORKING_PULSE, agentIconCue, agentIconLabel, projectColorStyle } from "./TaskIcon"
 import { TaskRowTitle } from "./TaskRowTitle"
-import { AgentIcon, PR_STYLE, PrChip, PrComments, STATUS, TAP_AREA, cx } from "./ui"
-import { prLabel, prNewCommentsOf, prStateOf } from "../lib/prState"
+import { AgentIcon, PR_STYLE, PrChip, PrComments, ReviewPrChip, STATUS, TAP_AREA, cx } from "./ui"
+import { prLabel, prNewCommentsOf, prStateOf, reviewPrLabel } from "../lib/prState"
 import { prCommentsLabel } from "../../../shared/prComments"
 
 /**
@@ -1031,6 +1031,25 @@ function PrName({ task }: { task: Task }) {
 }
 
 /**
+ * The PR a task reviews (never its own), after its own PR's number: an eye and "#7 ↗" in its state's colour. It gives
+ * the title its room first: where its own PR link yields (ROW_PR_YIELDS) it yields too when the row has another target
+ * (its own PR, Mark done), and beside its own PR it folds to its eye, then yields (REVIEW_PR_YIELDS). ReviewName says
+ * it where it's hidden.
+ */
+const reviewYields = (task: Task, closable: boolean) => cx((closable || Boolean(task.prUrl)) && ROW_PR_YIELDS, task.prUrl && REVIEW_PR_YIELDS)
+/**
+ * Beside its own PR's number: its eye alone under 20rem (its colour says the state, its name the number), and nothing
+ * under 13rem, or under 20rem to a finger (three 44px targets). Two numbers and two ↗ left a title two letters there.
+ */
+const REVIEW_PR_YIELDS = "@max-[20rem]/side:[&>[data-external-mark]]:hidden @max-[20rem]/side:[&>[data-pr-number]]:hidden @max-[13rem]/side:hidden pointer-coarse:@max-[20rem]/side:hidden"
+/** ", reviewing PR #7" at the end of a row's name, where its link is hidden (reviewYields). */
+function ReviewName({ task, closable }: { task: Task; closable: boolean }) {
+  const label = reviewPrLabel(task)
+  if (!label || (!closable && !task.prUrl)) return null
+  return <span className={cx("sr-only", ROW_PR_YIELDED, task.prUrl && "@max-[13rem]/side:block pointer-coarse:@max-[20rem]/side:block")}>, {label.replace(/^Reviewing/, "reviewing")}</span>
+}
+
+/**
  * A task: opens it in the side panel. `spot` says which list it's in (a task can be in "Waiting on you" and under its
  * project), so the copy Cody clicked is the one drawn selected. `project` (a "Waiting on you" row's) ends its name
  * and its tooltip with its project. One ready for Cody's review, or failed, ends with Mark done's ✓. Its icon alone
@@ -1038,12 +1057,14 @@ function PrName({ task }: { task: Task }) {
  * so each action has its own keyboard target.
  */
 export const TaskRow = memo(function TaskRow({ row, spot, selected, onPick, project }: { row: SidebarRow; spot: RowSpot; selected: boolean; onPick: Pick["task"]; project?: { name: string; color: Parameters<typeof projectColorStyle>[0]; icon?: string | null } }) {
-  const { task, dim, meta } = row
+  const { task, dim, meta, under } = row
   const label = stateLabel(task)
   const prMeta = Boolean(task.prUrl)
   const tree = useContext(InTree)
   const id = useId()
   const closable = readyForReview(task.status) || task.status === "failed"
+  // A sub-task in a flat list ("Waiting on you") says which task it belongs under.
+  const parent = under !== undefined ? ` · sub-task of ${under}` : ""
   return (
     <div
       {...(tree ? treeItem(taskKey(task.id, spot), 2, id, { current: selected, action: closable }) : undefined)}
@@ -1055,7 +1076,7 @@ export const TaskRow = memo(function TaskRow({ row, spot, selected, onPick, proj
         onMouseDown={keepFocusForPick}
         data-open-task={task.id}
         {...(tree ? openPart(id) : { "aria-current": selected ? ("page" as const) : undefined })}
-        title={`${task.title} · ${label}${project ? ` · ${project.name}` : ""}`}
+        title={`${task.title} · ${label}${parent}${project ? ` · ${project.name}` : ""}`}
         className={cx(
           // One line at every width; the title gives space to the separate PR and check targets.
           ROW_BOX,
@@ -1068,12 +1089,15 @@ export const TaskRow = memo(function TaskRow({ row, spot, selected, onPick, proj
       >
         <TaskRowTitle title={task.title} status={task.status} />
         <RowIcon task={task} label={label} dim={dim} />
+        {parent && <span className="sr-only">, sub-task of {under}</span>}
         {project?.name && <span className="sr-only">, {project.name}</span>}
         {prMeta && closable && <PrName task={task} />}
+        <ReviewName task={task} closable={closable} />
         {!prMeta && meta && <span aria-hidden={saysState(meta, label)} className={cx("col-start-3 row-start-1 text-xs leading-5 tabular-nums @max-[13rem]/side:hidden", (!dim && META_TONE[task.status]) || "text-zinc-500")}>{meta}</span>}
       </button>
       {prMeta && <PrChip task={task} variant="number" className={cx(rowPr(task), "mr-2 text-xs leading-5 @max-[15rem]/side:mr-1 pointer-coarse:mr-0", closable && ROW_PR_YIELDS)} />}
       {prMeta && closable && <PrMark task={task} />}
+      <ReviewPrChip task={task} variant="number" className={cx(ROW_PR, "mr-2 text-xs leading-5 @max-[15rem]/side:mr-1 pointer-coarse:mr-0", reviewYields(task, closable))} />
       {closable && <DoneButton task={task} />}
     </div>
   )
@@ -1281,9 +1305,11 @@ const TreeRow = memo(function TreeRow({ row, depth, folded, controls, selected, 
           <RowIcon task={task} label={label} dim={dim} />
           {folded && tree && <span className="col-start-3 row-start-1"><TreeCountChip tree={tree} /></span>}
           {prMeta && closable && <PrName task={task} />}
+          <ReviewName task={task} closable={closable} />
         </button>
         {prMeta && <PrChip task={task} variant="number" className={cx(rowPr(task), "text-[11px]", closable && ROW_PR_YIELDS)} />}
         {prMeta && closable && <PrMark task={task} />}
+        <ReviewPrChip task={task} variant="number" className={cx(ROW_PR, "text-[11px]", reviewYields(task, closable))} />
         {!prMeta && meta && <span aria-hidden={saysState(meta, label)} className={cx("shrink-0 text-[11px] @max-[13rem]/side:hidden", (!dim && META_TONE[task.status]) || "text-zinc-500")}>{meta}</span>}
       </div>
       {closable && <DoneButton task={task} subtasks={tree?.total} />}

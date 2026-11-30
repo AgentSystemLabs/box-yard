@@ -6,6 +6,7 @@ import { DEFAULT_EFFORT, DEFAULT_MODEL, EFFORTS, type Effort, type Project } fro
 import type { SettingSource, Settings } from "../shared/types.js"
 import { BUILTIN_MODELS } from "../shared/models.js"
 import { withOwner } from "../shared/owner.js"
+import { DEFAULT_CODEX_EFFORT, DEFAULT_CODEX_MODEL } from "../shared/agentCli.js"
 
 export const ROUTING_FILENAMES = ["routing.yaml", "routing.yml"] as const
 
@@ -215,7 +216,7 @@ export function isCopiedDefaultRoute(
  */
 export function routingInstructions(
   dataDir: string,
-  settings: Pick<Settings, "agentRoutingConfig"> & Partial<Pick<Settings, "ownerName" | "agentModel" | "agentEffort" | "agentCli" | "agentCodexModel" | "agentCursorModel" | "agentOpencodeModel">>,
+  settings: Pick<Settings, "agentRoutingConfig"> & Partial<Pick<Settings, "ownerName" | "agentModel" | "agentEffort" | "agentCli" | "agentCodexModel" | "agentCodexEffort" | "agentCursorModel" | "agentOpencodeModel">>,
   opts: { compact?: boolean; cursor?: boolean } = {},
 ): string {
   const loaded = loadRouting(dataDir, settings)
@@ -243,6 +244,12 @@ export function routingInstructions(
           `Agent CLI: a task keeps its harness (Claude Code, Codex, Cursor or OpenCode). Pass agent "codex" only when Cody asks for Codex, GPT or OpenAI, "cursor" only for Cursor or Composer, and "opencode" only when asked or a provider/model id selects it, or when a routing rule says so. send_to_task never switches a harness: to continue a task on another one (after a usage limit, say), wait for its turn to end, then call continue_task with the SAME task and an explicit agent; never create a replacement task. Defaults (now ${defaults}) apply to new tasks only.`,
         )
       : `Agent CLI: a task runs on Claude Code, Codex, Cursor or OpenCode, and keeps its saved harness until explicitly changed with continue_task while idle/failed/PR ready. For usage or token limits, continue the SAME task with an explicit agent rather than creating a replacement; its workspace and branch stay with it. Changing project/Settings defaults affects new tasks only. It's the task's agent param on create_task/create_tasks, else what its model names (gpt-* and o* models are Codex's; auto, composer-* and other Cursor-only ids are Cursor's; provider/model IDs are OpenCode's), else its project's Agent (list_projects shows it), else Settings › Box agents (now ${defaults}). A task's agent field (create_task's and create_tasks' replies, get_task, list_tasks) says which one it got. Pass agent "codex" only when ${owner("Cody")} asks for Codex, GPT or OpenAI, and "cursor" only when ${owner("Cody")} asks for Cursor or Composer, and "opencode" only when requested or selected by a provider/model ID, or a routing rule says so; continue_task rejects known incompatible model pins and clears old model/effort/routing pins when switching harness. Cursor's model ids carry their effort (e.g. claude-opus-5-5-high), so effort doesn't apply to it, and Cursor agents can't be steered mid-turn or compacted. OpenCode uses provider/model#variant, with no generic effort or Box Yard compaction threshold, and cannot be steered mid-turn. Omit effort for Cursor and OpenCode even when the Coordinator chooses efforts for other harnesses.`,
+  )
+  const codexEffort = settings.agentCodexEffort ?? DEFAULT_CODEX_EFFORT
+  const codexModel = (settings.agentCodexModel ?? DEFAULT_CODEX_MODEL) || "CLI default"
+  parts.push(
+    `For a task request like "use Codex" or "use Sol" without a version or effort, pass agent "codex" and omit model${codexEffort === "orchestrator" ? " (choose the effort as Settings asks)" : ` and effort so normal routing uses Settings › Box agents › Codex defaults (${codexModel}, ${codexEffort} effort)`}. ` +
+      `Only for an explicit "latest Sol" request, pass model "sol": Box Yard resolves it from the Codex catalog. Preserve exact model IDs and explicit efforts; don't guess an ID.`,
   )
   if (!opts.compact || opts.cursor)
     parts.push(

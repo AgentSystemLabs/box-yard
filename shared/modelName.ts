@@ -1,6 +1,6 @@
 // A model named for people, wherever a task says what it ran on (its details, turn timings, a PR's agents):
 // "Opus 5.5", not "claude-opus-5-5", and an alias by the model it runs ("opus" is "Opus 5.5") when that's known.
-import { CODEX_MODELS, CURSOR_FALLBACK_MODELS, cursorLatestFamily, cursorLatestLabel, type AgentCli, type CursorModel } from "./agentCli.js"
+import { CODEX_MODELS, CURSOR_FALLBACK_MODELS, codexPickerModels, cursorLatestFamily, cursorLatestLabel, type AgentCli, type CursorModel } from "./agentCli.js"
 import { BUILTIN_MODELS, claudeIdLabel, findModel, type ClaudeModel } from "./models.js"
 import type { Effort, TaskModel } from "./types.js"
 
@@ -11,8 +11,9 @@ export interface ModelNameLists {
   cursor?: readonly CursorModel[]
 }
 
-/** "GPT-5.6 Sol (CLI catalog)" is the picker's; the name is "GPT-5.6 Sol". */
-const codexLabel = (id: string) => CODEX_MODELS.find((m) => m.id === id)?.label.replace(/\s*\([^)]*\)$/, "") ?? null
+/** "GPT-5.6 Sol (CLI catalog)" is the picker's; the name is "GPT-5.6 Sol". A stored `latest` is "Latest". */
+const CODEX_NAMED = codexPickerModels(CODEX_MODELS)
+const codexLabel = (id: string) => CODEX_NAMED.find((m) => m.id === id)?.label.replace(/\s*\([^)]*\)$/, "") ?? null
 
 const cursorLabel = (id: string, lists: ModelNameLists) => (lists.cursor ?? CURSOR_FALLBACK_MODELS).find((m) => m.id === id)?.label ?? null
 

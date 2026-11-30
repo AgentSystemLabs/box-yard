@@ -72,12 +72,16 @@ export function isClaudeModel(model: string | null | undefined): boolean {
 
 /** Stored Codex choice that resolves to the catalog's current default when a turn launches. */
 export const CODEX_LATEST = "latest"
+export const isCodexLatest = (model: string | null | undefined): boolean => model?.trim().toLowerCase() === CODEX_LATEST
 
-/** An OpenAI model id Codex runs (gpt-6.2-sol, gpt-5.6-terra, o3, codex-mini, or the stored `latest`): Claude Code can't run it. */
+/**
+ * An OpenAI model id Codex runs (gpt-6.2-sol, gpt-5.6-terra, o3, codex-mini), the stored `latest`, or Codex's Sol
+ * routing shorthand: Claude Code can't run it.
+ */
 export function isOpenAiModel(model: string | null | undefined): boolean {
   const id = model?.trim()
   if (!id) return false
-  if (id.toLowerCase() === CODEX_LATEST) return true
+  if (isCodexLatest(id) || isCodexSolAlias(id)) return true
   return /^(gpt-|o\d|codex)/i.test(id)
 }
 
@@ -94,7 +98,8 @@ export function isCursorOnlyModel(model: string | null | undefined): boolean {
 }
 
 /** The CLI a model belongs to, when its name says; null for a name no CLI owns (a custom alias). */
-export function cliForModel(model: string | null | undefined): AgentCli | null {
+export function cliForModel(model: string | null | undefined, knownCodex?: (id: string) => boolean): AgentCli | null {
+  if (model && knownCodex?.(model)) return "codex"
   return isOpenCodeModel(model) ? "opencode" : isClaudeModel(model) ? "claude" : isOpenAiModel(model) ? "codex" : isCursorOnlyModel(model) ? "cursor" : null
 }
 
@@ -103,12 +108,16 @@ export function cliForModel(model: string | null | undefined): AgentCli | null {
  * else the Codex model setting. An explicitly saved empty setting keeps the CLI's own default.
  * A stored `latest` stays `latest` in Settings and on the task; this resolves it for the launch.
  */
-export function codexModel(chosen: string | null | undefined, setting: string | null | undefined): string | null {
-  const raw = chosen && !isClaudeModel(chosen) && !isCursorOnlyModel(chosen) && !isOpenCodeModel(chosen)
-    ? chosen.trim()
-    : setting == null ? DEFAULT_CODEX_MODEL : setting.trim() || null
-  return raw && raw.toLowerCase() === CODEX_LATEST ? CODEX_LATEST_MODEL : raw
+export function codexModel(chosen: string | null | undefined, setting: string | null | undefined, models?: readonly CodexModel[]): string | null {
+  const model = chosen?.trim()
+  const requested = model && (models?.some((m) => m.id === model) || (!isClaudeModel(model) && !isCursorOnlyModel(model) && !isOpenCodeModel(model)))
+    ? model
+    : (setting ?? DEFAULT_CODEX_MODEL).trim()
+  if (isCodexLatest(requested)) return CODEX_LATEST_MODEL
+  return models && isCodexSolAlias(requested) ? latestCodexSol(models)?.id ?? null : requested || null
 }
+
+export const isCodexSolAlias = (model: string | null | undefined): boolean => model?.trim().toLowerCase() === "sol"
 
 export const DEFAULT_CODEX_MODEL = "gpt-6.1-sol"
 export const DEFAULT_CODEX_EFFORT = "xhigh" as const
@@ -119,9 +128,32 @@ export const CODEX_EFFORTS = [...EFFORTS, "ultra"] as const
  */
 export const CODEX_LATEST_MODEL = "gpt-6.2-sol"
 
-/** Visible account catalog cached by codex-cli 0.171.0 on 2026-11-23, priority order; provenance: docs/codex-model-catalog.md. */
-export const CODEX_MODELS = [
-  { id: CODEX_LATEST, label: "Latest (GPT-6.2 Sol)", efforts: CODEX_EFFORTS },
+export interface CodexModel {
+  id: string
+  label: string
+  efforts: readonly (typeof CODEX_EFFORTS)[number][]
+  defaultEffort?: (typeof CODEX_EFFORTS)[number]
+  isDefault?: boolean
+}
+
+export interface CodexModelCatalog {
+  models: readonly CodexModel[]
+  source: "cli" | "fallback"
+  fetchedAt: number | null
+}
+
+/** A versioned Sol family request, not a fabricated model id. Compare numeric versions, not CLI display order. */
+export function latestCodexSol(models: readonly CodexModel[]): CodexModel | undefined {
+  const sol = models.filter((m) => /^gpt-\d+(?:\.\d+)*-sol$/i.test(m.id))
+  return sol.reduce<CodexModel | undefined>((newest, m) =>
+    !newest || m.id.localeCompare(newest.id, "en", { numeric: true }) > 0 ? m : newest, undefined)
+}
+
+/**
+ * Visible account catalog cached by codex-cli 0.171.0 on 2026-11-23, priority order: the stand-in when the installed
+ * CLI can't list its models. Provenance and limits: docs/codex-model-catalog.md.
+ */
+export const CODEX_MODELS: readonly CodexModel[] = [
   { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", efforts: CODEX_EFFORTS },
   { id: "gpt-6.2-astra", label: "GPT-6.2 Astra", efforts: CODEX_EFFORTS },
   { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", efforts: CODEX_EFFORTS },
@@ -134,8 +166,18 @@ export const CODEX_MODELS = [
   { id: "gpt-5.6-luna", label: "GPT-5.6 Luna (CLI catalog)", efforts: EFFORTS },
 ] as const
 
-/** Shared with task creation and runner summaries; derived from the same verified catalog. */
-export const CODEX_MODEL_SUGGESTIONS = CODEX_MODELS.map((m) => m.id)
+/** The picker row for a stored `latest`. A Box Yard choice, not a CLI id, so neither the CLI's list nor the snapshot has it. */
+export const CODEX_LATEST_CHOICE: CodexModel = { id: CODEX_LATEST, label: "Latest (GPT-6.2 Sol)", efforts: CODEX_EFFORTS }
+
+/** A Codex list (live or the snapshot) with Latest in front, taking the efforts of the model it launches when listed. */
+export function codexPickerModels(models: readonly CodexModel[]): CodexModel[] {
+  const launches = models.find((m) => m.id === CODEX_LATEST_MODEL)
+  const latest = launches ? { ...CODEX_LATEST_CHOICE, efforts: launches.efforts, defaultEffort: launches.defaultEffort } : CODEX_LATEST_CHOICE
+  return [latest, ...models.filter((m) => m.id !== CODEX_LATEST)]
+}
+
+/** Shared with task creation and runner summaries; derived from the same verified catalog, Latest first. */
+export const CODEX_MODEL_SUGGESTIONS = codexPickerModels(CODEX_MODELS).map((m) => m.id)
 
 // ------------------------------------------------------------------ Cursor (docs/cursor.md)
 

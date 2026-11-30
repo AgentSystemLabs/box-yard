@@ -122,6 +122,13 @@ describe("routing instructions", () => {
     expect(text).not.toMatch(/\bCody\b/)
   })
 
+  it.each([false, true])("tells both manager prompts to leave bare Codex and Sol requests unpinned (compact=%s)", (compact) => {
+    const text = routingInstructions(tmpDir(), { ...base, agentCodexModel: "gpt-6.2-astra", agentCodexEffort: "ultra" }, { compact })
+    expect(text).toContain('"use Codex" or "use Sol" without a version or effort, pass agent "codex" and omit model and effort')
+    expect(text).toContain("Codex defaults (gpt-6.2-astra, ultra effort)")
+    expect(text).toContain('Only for an explicit "latest Sol" request, pass model "sol"')
+  })
+
   it("come short for a Captain: the same rules and config, the Cursor launch checks only when Cursor runs", () => {
     const settings = { ...base, agentRoutingConfig: "defaults:\n  model: claude-sonnet-5-5\n", agentCli: "claude" as const, agentCodexModel: "gpt-x", ownerName: "Ana" }
     const full = routingInstructions(tmpDir(), settings)

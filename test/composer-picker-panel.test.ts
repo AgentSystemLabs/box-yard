@@ -8,6 +8,7 @@ import { Modal } from "../web/src/components/Modal.js"
 import { resetDrafts, setDraftText } from "../web/src/lib/composerDraft.js"
 import { buildHarnessTargets, buildRunTargets } from "../shared/runTargets.js"
 import { BUILTIN_MODELS } from "../shared/models.js"
+import { CODEX_MODELS } from "../shared/agentCli.js"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -75,6 +76,7 @@ beforeEach(() => {
     if (url.startsWith("/api/harness-targets")) return json(HARNESSES)
     if (url === "/api/agent-settings") return json({ settings: SETTINGS, sources: {}, defaults: {} })
     if (url === "/api/models") return json({ models: BUILTIN_MODELS, source: "builtin" })
+    if (url === "/api/codex/models") return json({ models: CODEX_MODELS, source: "fallback" })
     if (url === "/api/cursor/models") return json({ models: [{ id: "auto", label: "Auto" }, { id: "gpt-6.1-sol-high", label: "GPT 6.1 Sol High" }], source: "cli" })
     return json([])
   })
@@ -189,6 +191,18 @@ describe("Composer button picker panels", () => {
     await tap(row("claude:claude-opus-4-5"))
     expect(dialog()).toBeNull()
     expect(input().value).toBe("!claude:claude-opus-4-5 ")
+  })
+
+  it("uses the fetched Codex IDs and efforts in the harness drilldown", async () => {
+    mount()
+    await open("agent")
+    await act(async () => client.setQueryData(["codex-models"], {
+      models: [{ id: "gpt-6.2-astra", label: "GPT-6.2 Astra", efforts: ["max"], defaultEffort: "max" }], source: "cli",
+    }))
+    await tap(row("codex"))
+    expect(choices()).toEqual(["codex", "codex:latest", "codex:gpt-6.2-astra", "codex:gpt-6.1-terra"])
+    await tap(row("codex:gpt-6.2-astra"))
+    expect(choices()).toEqual(["codex:gpt-6.2-astra", "codex:gpt-6.2-astra:max"])
   })
 
   it("moves the highlight with arrows, Home and End from the search field; Enter picks, Tab stays inside and disabled locations are skipped", async () => {
