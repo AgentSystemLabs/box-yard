@@ -266,12 +266,12 @@ describe("Settings drafts", () => {
     section = "voice"
     render()
     await click(radio("openai"))
-    await click(document.querySelector("[data-section=orchestrator]"))
+    await click(document.querySelector("[data-section=projects]"))
     act(() => (document.querySelector("[data-testid=notes-retro]") as HTMLInputElement).click())
     await settle()
     expect(unsaved()).toBe("2 unsaved changes")
     expect(navDot("voice")).toBe(true)
-    expect(navDot("orchestrator")).toBe(true)
+    expect(navDot("projects")).toBe(true)
     await click(document.querySelector("[data-section=voice]"))
     expect(radio("openai").getAttribute("aria-checked")).toBe("true")
     expect(writes()).toEqual([])
@@ -282,8 +282,8 @@ describe("Settings drafts", () => {
     expect(saveButton().disabled).toBe(true)
   })
 
-  it("the Coordinator's PR merge settings (Done when its PR merges, Close the issues it names) wait for Save", async () => {
-    section = "orchestrator"
+  it("the task PR merge settings (Done when its PR merges, Close the issues it names) wait for Save", async () => {
+    section = "agents"
     render()
     const auto = document.querySelector<HTMLInputElement>("[data-testid=auto-done-on-merge]")!
     const issues = document.querySelector<HTMLInputElement>("[data-testid=close-issues-on-merge]")!
@@ -501,7 +501,7 @@ describe("Settings search", () => {
   })
 
   it("document shortcuts prevent the window palette, preserve slashes while typing, and clear on first Escape", async () => {
-    section = "orchestrator"
+    section = "projects"
     render()
     const seen: boolean[] = []
     const palette = (e: KeyboardEvent) => { if (e.key === "/") seen.push(e.defaultPrevented) }
@@ -530,7 +530,7 @@ describe("Settings search", () => {
   })
 
   it("Escape clears before asking about unsaved drafts", async () => {
-    section = "orchestrator"
+    section = "projects"
     render()
     await typeInput(document.querySelector<HTMLInputElement>('[data-settings-field][data-settings-label="Max notes"] input')!, "9")
     await search("max notes")
@@ -713,27 +713,19 @@ describe("Settings search", () => {
   })
 
   it("groups the category dropdown, crosses dividers with arrow keys and finds provider fields by group", async () => {
-    section = "agents"
-    seedSearchPanels(qc)
+    section = "orchestrator"
     render()
     const nav = document.querySelector<HTMLSelectElement>('[aria-label="Settings category"]')!
-    expect([...nav.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Everyday", "Boxes & runners", "Integrations", "App"])
-    expect([...nav.options].slice(0, 4).map((o) => o.value)).toEqual(["agents", "limits", "orchestrator", "projects"])
+    expect([...nav.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Roles", "Everyday", "Boxes & runners", "Integrations", "App"])
+    expect([...nav.options].slice(0, 4).map((o) => o.textContent)).toEqual(["Coordinator", "Captains", "Tasks and sub-tasks", "Shared settings"])
     // Arrow navigation crosses a group divider and keeps roving focus on the selected tab.
-    act(() => document.querySelector('[data-section=agents]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    expect(section).toBe("limits")
-    act(() => document.querySelector('[data-section=limits]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    act(() => document.querySelector('[data-section=orchestrator]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    expect(section).toBe("projects")
-    expect(document.activeElement?.getAttribute("data-section")).toBe("projects")
-    act(() => document.querySelector('[data-section=projects]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    act(() => document.querySelector('[data-section=voice]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    expect(section).toBe("runners")
+    act(() => document.querySelector<HTMLElement>('[data-section=orchestrator]')!.focus())
+    for (const next of ["captains", "agents", "shared"]) {
+      key("ArrowDown")
+      await settle()
+      expect(section).toBe(next)
+      expect(document.activeElement?.getAttribute("data-section")).toBe(next)
+    }
     await search("memory guard")
     expect(resultLabels()).toContain("Memory limit (% used)")
     await search("boxes runners daytona key")

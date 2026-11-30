@@ -11,7 +11,7 @@ drawings (`web/src/components/ShipIcons.tsx`), made on lucide's 24px grid with i
 
 1. The project's own pick (Project settings › General › Captain icon).
 2. With **Use default** (no pick): the project's uploaded image, if it has one.
-3. Settings › Coordinator › Captain icon, which sets every Captain's icon.
+3. Settings › Captains › Captain icon, which sets every Captain's icon.
 4. The Captain's cap.
 
 Places that show the project rather than its Captain (its dot, the project list, task tiles) keep the project's image,

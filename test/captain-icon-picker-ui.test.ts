@@ -14,7 +14,7 @@ import { DEFAULT_IDENTITY_ID, type Identity } from "../shared/identities"
 import { captainIcons, type CaptainIconId } from "../shared/captainIcons"
 import type { Project, Settings, SettingsInfo } from "../shared/types"
 
-// The Captain icon picker (docs/captain-icons.md): Settings › Coordinator › Captain icon for every Captain, and a
+// The Captain icon picker (docs/captain-icons.md): Settings › Captains › Captain icon for every Captain, and a
 // project's settings › General › Captain icon, with Use default. It opens in place, searches, picks with a tap or the
 // arrow keys, and closes on Esc before its dialog. A pick is a draft until Save. A Captain shows its project's pick, then
 // its image, then Settings' icon, then the cap.
@@ -303,9 +303,9 @@ describe("CaptainIconPicker", () => {
   })
 })
 
-describe("Settings › Coordinator › Captain icon", () => {
+describe("Settings › Captains › Captain icon", () => {
   const render = (info = settingsInfo()) =>
-    act(() => root.render(createElement(QueryClientProvider, { client: client([], info) }, createElement(SettingsDialog, { section: "orchestrator", onSection: () => {}, onClose: () => {} }))))
+    act(() => root.render(createElement(QueryClientProvider, { client: client([], info) }, createElement(SettingsDialog, { section: "captains", onSection: () => {}, onClose: () => {} }))))
   const save = async () => {
     for (const f of document.querySelectorAll("form")) f.noValidate = true
     act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Save")!.click())
@@ -368,11 +368,11 @@ describe("Project settings › General › Captain icon", () => {
   it("says what Use default shows, and why: the cap, Settings' icon, or the project's image", () => {
     render()
     expect($("project-captain-icon-current")!.textContent).toBe("Default")
-    expect(status()).toBe("Its Captain shows the Captain's cap, the default for every Captain. Change it in Settings › Coordinator.")
+    expect(status()).toBe("Its Captain shows the Captain's cap, the default for every Captain. Change it in Settings › Captains.")
     remount()
 
     render(PROJECT, settingsInfo({ captainIcon: "anchor" }))
-    expect(status()).toBe("Its Captain shows the Anchor, the default for every Captain. Change it in Settings › Coordinator.")
+    expect(status()).toBe("Its Captain shows the Anchor, the default for every Captain. Change it in Settings › Captains.")
     remount()
 
     render({ ...PROJECT, iconUrl: ICON_URL }, settingsInfo({ captainIcon: "anchor" }))

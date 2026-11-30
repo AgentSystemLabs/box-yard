@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Codex in the web UI: the Agent and Codex model settings (Coordinator, Captains, Box agents), the two Codex logins
+// Codex in the web UI: the Agent and Codex model settings (Coordinator, Captains, Tasks and sub-tasks), the two Codex logins
 // in Settings › Credentials, a project's Agent, the New task dialog's agent, and the task's agent details.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, createElement } from "react"
@@ -209,13 +209,13 @@ describe("Settings › Coordinator", () => {
     expect(cli.value).toBe("claude")
     expect([...cli.options].map((o) => o.textContent)).toEqual(["Claude Code", "Codex"])
     expect($("orchestrator-codex-model")).toBeNull()
-    expect(document.body.textContent).toContain("The Claude model the Coordinator chat runs on. Its quick questions use it too, unless Quick questions below picks one.")
+    expect(document.body.textContent).toContain("The Claude model the Coordinator chat runs on. Its quick questions use it too, unless Quick questions in Shared settings picks one.")
 
     await choose(cli, "codex")
     const model = $<HTMLSelectElement>("orchestrator-codex-model")!
     expect(model.tagName).toBe("SELECT")
     expect([...model.options].map((o) => o.value)).toEqual(["", ...CODEX_MODEL_SUGGESTIONS])
-    expect(document.body.textContent).not.toContain("The Claude model the Coordinator chat runs on. Its quick questions use it too, unless Quick questions below picks one.")
+    expect(document.body.textContent).not.toContain("The Claude model the Coordinator chat runs on. Its quick questions use it too, unless Quick questions in Shared settings picks one.")
     await choose(model, "gpt-6.1-sol")
 
     await saveSettings()
@@ -223,7 +223,7 @@ describe("Settings › Coordinator", () => {
   })
 
   it("lets the Captains run on their own agent", async () => {
-    settings("orchestrator")
+    settings("captains")
     expect($<HTMLSelectElement>("captain-cli")!.value).toBe("claude")
     await choose($<HTMLSelectElement>("captain-cli")!, "codex")
     expect($<HTMLSelectElement>("captain-codex-model")!.value).toBe("")
@@ -238,6 +238,8 @@ describe("Settings › Coordinator", () => {
     qc.setQueryData(keys.agentSettings, info({ orchestratorCli: "codex", captainCli: "codex" }))
     settings("orchestrator")
     await settle()
+    settings("captains")
+    await settle()
     for (const id of ["orchestrator-codex-model", "captain-codex-model"]) {
       const model = $<HTMLSelectElement>(id)!
       expect([...model.options].map((o) => o.value)).toEqual(["", "gpt-6.2-sol", "gpt-6.2-astra"])
@@ -247,7 +249,7 @@ describe("Settings › Coordinator", () => {
   })
 })
 
-describe("Settings › Box agents", () => {
+describe("Settings › Tasks and sub-tasks", () => {
   it("keeps separate model/effort drafts through harness switches and section navigation", async () => {
     settings("agents")
     expect($("agent-model")).not.toBeNull()

@@ -146,11 +146,16 @@ describe("where Box Yard opens", () => {
     expect(location.pathname).toBe(APP_HOME)
   })
 
-  it("settings deep links open the right section over the chat", () => {
-    render("/settings/credentials", { newTab: true })
+  it.each([
+    ["/settings", "orchestrator", "Coordinator"],
+    ["/settings/captains", "captains", "Captains"],
+    ["/?settings=agents", "agents", "Tasks and sub-tasks"],
+    ["/settings/credentials", "credentials", "Credentials"],
+  ])("settings link %s opens its panel over the chat", (path, section, label) => {
+    render(path, { newTab: true })
     expect(inApp()).toBe(true)
-    expect(location.pathname + location.search).toBe("/?settings=credentials")
-    expect(document.querySelector("[role=dialog]")?.textContent).toContain("Credentials")
+    expect(location.pathname + location.search).toBe(`/?settings=${section}`)
+    expect(document.querySelector('[role="tabpanel"]')?.getAttribute("aria-label")).toBe(label)
   })
 })
 
@@ -285,7 +290,7 @@ describe("owner name setup", () => {
 
   it("settings keeps a custom name in the draft until Save", async () => {
     routes["PUT /api/agent-settings"] = () => ({ settings: { ...DEFAULT_SETTINGS, ownerName: "Sam" }, sources: { ownerName: "ui" }, defaults: DEFAULT_SETTINGS })
-    render("/?settings=agents", { status: setup() })
+    render("/?settings=shared", { status: setup() })
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
     const label = [...dialog.querySelectorAll("label")].find((l) => l.textContent?.includes("Your name"))!
     const input = document.getElementById(label.htmlFor) as HTMLInputElement

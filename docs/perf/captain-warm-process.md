@@ -1,6 +1,6 @@
 # A warm claude process per Captain, and streamed Captain replies
 
-Two settings under Settings › Coordinator, both on by default:
+Two settings under Settings › Captains, both on by default:
 
 - **Warm Claude process** (`captainWarmProcess`, idle time `captainWarmIdleMinutes`, default 30 min): a Captain the
   owner is chatting with keeps one `claude` process running between its turns. Each turn is one line of

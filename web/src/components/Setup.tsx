@@ -781,7 +781,7 @@ export function SetupCard({ status, className }: { status: SetupStatus; classNam
         <Step n={++n} done={set("githubToken")} title={CREDENTIAL_INFO.githubToken.label} tag="Recommended" help={<CredentialHelp k="githubToken" />}>
           <CredentialField k="githubToken" status={status.credentials.githubToken} id={`${id}-gh`} />
         </Step>
-        <Step n={++n} done={owner !== undefined && owner !== "default"} title="Your name" tag="Optional" help={'What the Coordinator, Captains and agents call you. Without a name, they use “the owner”. Change it later in Settings › Box agents.'}>
+        <Step n={++n} done={owner !== undefined && owner !== "default"} title="Your name" tag="Optional" help={'What the Coordinator, Captains and agents call you. Without a name, they use “the owner”. Change it later in Settings › Shared settings.'}>
           <OwnerNameField id={`${id}-owner`} />
         </Step>
       </ol>
@@ -943,7 +943,7 @@ export function CredentialsPanel({ fid }: { fid: (k: string) => string }) {
           </div>
           <div hidden={!searching && harness !== "cursor"}>
             <p data-settings-context className="mb-4 text-xs leading-relaxed text-zinc-500" data-testid="cursor-credentials-intro">
-              Only for agents set to run on Cursor (a project's Agent, or Settings › Box agents). {s.local?.cursorLogin === true ? "Agents on this computer can use its cursor-agent login; boxes and containers need this key." : "Boxes and containers need this key."}
+              Only for agents set to run on Cursor (a project's Agent, or Settings › Tasks and sub-tasks). {s.local?.cursorLogin === true ? "Agents on this computer can use its cursor-agent login; boxes and containers need this key." : "Boxes and containers need this key."}
             </p>
             <Row id={fid("cred-cursorApiKey")} label={CREDENTIAL_INFO.cursorApiKey.label} help={<CredentialHelp k="cursorApiKey" />}>
               <CredentialField k="cursorApiKey" status={s.credentials.cursorApiKey ?? UNSET} id={fid("cred-cursorApiKey")} />

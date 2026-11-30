@@ -6,7 +6,7 @@ The web app and task routing share this list. Box Yard caches a successful disco
 
 ## Box agent defaults and routing
 
-**Settings › Box agents › Codex default model** and **Codex default effort** are editable even when the default harness is not Codex. Box Yard's built-in defaults are still `gpt-6.1-sol` and `xhigh`. Selecting **Codex CLI default** leaves the model to Codex, while Box Yard still sends the configured effort. The picker shows Codex's recommended effort separately when the CLI supplies one. Claude's settings are independent.
+**Settings › Tasks and sub-tasks › Codex default model** and **Codex default effort** are editable even when the default harness is not Codex. Box Yard's built-in defaults are still `gpt-6.1-sol` and `xhigh`. Selecting **Codex CLI default** leaves the model to Codex, while Box Yard still sends the configured effort. The picker shows Codex's recommended effort separately when the CLI supplies one. Claude's settings are independent.
 
 In a Coordinator or Captain chat, “use Codex” and “use Sol” without a version or an effort mean to choose the Codex harness and leave its model and effort unpinned. The normal routing precedence applies. An explicit “latest Sol” request resolves the task's `sol` shorthand at launch to the newest versioned Sol ID in the catalog Box Yard has. A concrete model ID stays pinned. An exact effort, a project routing override, and the **Let the Coordinator decide** mode continue to work as before.
 
