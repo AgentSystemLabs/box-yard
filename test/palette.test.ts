@@ -403,6 +403,7 @@ describe("rankPalette", () => {
     expect(titles(group(search(items, "captain"), "project")).sort()).toEqual(["Notes app", "box-yard"])
     expect(search(items, "captain")[0]!.key).toBe("project")
     expect(titles(group(search(items, "notes captain"), "project"))).toEqual(["Notes app"])
+    expect(group(search(items, "captains"), "setting")!.items[0]!.section).toBe("captains")
   })
 
   it("never offers retired pages, schedules, or boxes", () => {

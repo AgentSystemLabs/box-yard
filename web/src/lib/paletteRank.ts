@@ -297,7 +297,8 @@ export function scoreItem(item: PaletteItem, q: string, ctx: RankContext): numbe
 
 function scoreIndexed(entry: IndexedItem, q: string, words: string[], ctx: RankContext): number | null {
   const { item } = entry
-  const match = extensionOnlyScore(item, q) ?? matchIndexed(entry, q, words)
+  // A project result opens its Captain chat. The singular shortcut leads to those chats before the Captains settings.
+  const match = item.kind === "project" && q === "captain" ? TIER_BASE.exact + BAND : extensionOnlyScore(item, q) ?? matchIndexed(entry, q, words)
   if (match === null) return null
   let score = match + KIND_BOOST[item.kind]
   if (item.kind === "task" || item.kind === "pr") {
