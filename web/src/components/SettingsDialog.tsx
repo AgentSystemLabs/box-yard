@@ -895,6 +895,33 @@ export function SettingsDialog({
                   >
                     <CaptainIconPicker id={fid("cicon")} value={s.captainIcon} onChange={(v) => v && set("captainIcon", v)} testId="captain-icon" />
                   </Row>
+                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">When a task's PR merges</h4>
+                  <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
+                    Box Yard checks open PRs with GitHub about once a minute, with each project's own token. A project can turn either of these off (or on) in its settings, and a task can stay open from its details (ⓘ). Hooks on "PR merged" still run too, right after.
+                  </p>
+                  <Row
+                    id={fid("adm")}
+                    label="Done when its PR merges"
+                    help="When a task's pull request merges and its turn is over (it's idle or waiting for review), it moves to done and its workspace is archived, as Mark done does." more="It stays as it is while messages are queued for it, while it has another PR open, or when it's set to stay open. Turning it on also moves resting tasks whose PR has already merged. Off: a merged PR leaves its task idle until you mark it done. Messaging a done task picks it back up."
+                    {...row("autoDoneOnMerge")}
+                  >
+                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
+                      <input id={fid("adm")} type="checkbox" checked={s.autoDoneOnMerge ?? true} onChange={(e) => set("autoDoneOnMerge", e.target.checked)} data-testid="auto-done-on-merge" />
+                      {(s.autoDoneOnMerge ?? true) ? "On: a merged PR moves its task to done" : "Off: you mark tasks done yourself"}
+                    </label>
+                  </Row>
+                  <Row
+                    id={fid("cim")}
+                    label="Close the issues it names"
+                    help="When a PR merges into a branch other than the repo's default (an epic branch), Box Yard closes the issues it names with Fixes, Closes or Resolves #N."
+                    more="GitHub closes them itself only on a merge into the default branch. Box Yard closes open issues of the same repo only, never PRs or other repos' issues, each with a comment linking the PR."
+                    {...row("closeIssuesOnMerge")}
+                  >
+                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
+                      <input id={fid("cim")} type="checkbox" checked={s.closeIssuesOnMerge ?? true} onChange={(e) => set("closeIssuesOnMerge", e.target.checked)} data-testid="close-issues-on-merge" />
+                      {(s.closeIssuesOnMerge ?? true) ? "On: closed after a merge into an epic branch, with a comment" : "Off: only GitHub closes them (default branch)"}
+                    </label>
+                  </Row>
                   <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Quick questions</h4>
                   <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
                     A task's side questions, and Reply and Ask on the Coordinator's and Captains' messages. Each one answers read-only beside its chat, which never sees it. By
@@ -988,33 +1015,6 @@ export function SettingsDialog({
                       onChange={(e) => set("notesMaxTokens", typedNumber(e.target.value, true))}
                       {...field("notesMaxTokens")}
                     />
-                  </Row>
-                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">When a task's PR merges</h4>
-                  <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
-                    Box Yard checks open PRs with GitHub about once a minute, with each project's own token. A project can turn either of these off (or on) in its settings, and a task can stay open from its details (ⓘ). Hooks on "PR merged" still run too, right after.
-                  </p>
-                  <Row
-                    id={fid("adm")}
-                    label="Done when its PR merges"
-                    help="When a task's pull request merges and its turn is over (it's idle or waiting for review), it moves to done and its workspace is archived, as Mark done does." more="It stays as it is while messages are queued for it, while it has another PR open, or when it's set to stay open. Turning it on also moves resting tasks whose PR has already merged. Off: a merged PR leaves its task idle until you mark it done. Messaging a done task picks it back up."
-                    {...row("autoDoneOnMerge")}
-                  >
-                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
-                      <input id={fid("adm")} type="checkbox" checked={s.autoDoneOnMerge ?? true} onChange={(e) => set("autoDoneOnMerge", e.target.checked)} data-testid="auto-done-on-merge" />
-                      {(s.autoDoneOnMerge ?? true) ? "On: a merged PR moves its task to done" : "Off: you mark tasks done yourself"}
-                    </label>
-                  </Row>
-                  <Row
-                    id={fid("cim")}
-                    label="Close the issues it names"
-                    help="When a PR merges into a branch other than the repo's default (an epic branch), Box Yard closes the issues it names with Fixes, Closes or Resolves #N."
-                    more="GitHub closes them itself only on a merge into the default branch. Box Yard closes open issues of the same repo only, never PRs or other repos' issues, each with a comment linking the PR."
-                    {...row("closeIssuesOnMerge")}
-                  >
-                    <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
-                      <input id={fid("cim")} type="checkbox" checked={s.closeIssuesOnMerge ?? true} onChange={(e) => set("closeIssuesOnMerge", e.target.checked)} data-testid="close-issues-on-merge" />
-                      {(s.closeIssuesOnMerge ?? true) ? "On: closed after a merge into an epic branch, with a comment" : "Off: only GitHub closes them (default branch)"}
-                    </label>
                   </Row>
                   <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">New comments on open PRs</h4>
                   <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
@@ -1260,6 +1260,29 @@ function LimitsPanel({
         />
       </Row>
       <Row
+        id={fid("mup")}
+        label="Memory limit (% used)"
+        help="Wait before starting another task on this computer, or skip a box, when memory use exceeds this percentage. 0 = off."
+        more="The memory guard applies while another task holds a slot on this computer; one task can always proceed. Box memory is read from the cgroup without reclaimable page cache."
+        {...row("memoryMaxUsedPercent")}
+      >
+        <input id={fid("mup")} type="number" min={0} max={100} step={5} className={inputClass} {...num("memoryMaxUsedPercent")} data-testid="memory-max-used" />
+      </Row>
+      <Row id={fid("mmf")} label="Memory headroom (MB)" help="Wait before starting another task on this computer, or skip a box, when free memory falls below this amount. 0 = off." {...row("memoryMinFreeMb")}>
+        <input id={fid("mmf")} type="number" min={0} max={1_000_000} step={256} className={inputClass} {...num("memoryMinFreeMb")} />
+      </Row>
+      <Row
+        id={fid("gpt")}
+        label="Push at turn end"
+        help="After every agent turn in a repo project, Box Yard pushes the task's branch and saves uncommitted work (untracked files too) to a hidden ref on origin, refs/boxyard/wip/<task>, without committing in the task's repo." more="Archives then carry only what git can't, so a box can go at any time without losing code. Without write access it quietly keeps full archives. A project can override it."
+        {...row("gitPushAtTurnEnd")}
+      >
+        <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
+          <input id={fid("gpt")} type="checkbox" checked={s.gitPushAtTurnEnd} onChange={(e) => set("gitPushAtTurnEnd", e.target.checked)} data-testid="git-push-at-turn-end" />
+          {s.gitPushAtTurnEnd ? "On: branch and WIP pushed, small archives" : "Off: full archives"}
+        </label>
+      </Row>
+      <Row
         id={fid("lfk")}
         label="Task folders kept on this computer"
         help={`Most task folders in ${server.data?.localDir ?? "~/boxyard-workspaces"}, and on each SSH machine. 0 = no limit.`}
@@ -1379,18 +1402,6 @@ function LimitsPanel({
         />
       </Row>
       <Row
-        id={fid("mup")}
-        label="Memory limit (% used)"
-        help="A new agent skips a box with more than this much of its memory in use while other agents run on it, and goes to another box (or waits). 0 = off."
-        more="Memory is read from the box's cgroup without the reclaimable page cache."
-        {...row("memoryMaxUsedPercent")}
-      >
-        <input id={fid("mup")} type="number" min={0} max={100} step={5} className={inputClass} {...num("memoryMaxUsedPercent")} data-testid="memory-max-used" />
-      </Row>
-      <Row id={fid("mmf")} label="Memory headroom (MB)" help="...or with less than this much memory free. 0 = off." {...row("memoryMinFreeMb")}>
-        <input id={fid("mmf")} type="number" min={0} max={1_000_000} step={256} className={inputClass} {...num("memoryMinFreeMb")} />
-      </Row>
-      <Row
         id={fid("lpc")}
         label="Load limit (per CPU)"
         help="...or with a 1-minute load average above this many times its CPUs (nproc). On Upstash, /proc/loadavg and nproc describe the host the box runs on. 0 = off."
@@ -1409,7 +1420,7 @@ function LimitsPanel({
       <Row
         id={fid("bci")}
         label="Build output cleanup (idle minutes)"
-        help="Once a done task has sat idle this long, its git-ignored build output is removed from its Upstash box. 0 = off." more="Build output is node_modules, dist, .cache, tmp and perf captures; this computer and SSH machines have their own settings below, and low-disk cleanup still runs at 0. A task that isn't done keeps it, and so does a folder a process still uses (a dev server, a shell); only low-disk cleanup frees an idle task's build output, and the task's log says what went. Only folders git ignores and doesn't track; uncommitted work is never touched."
+        help="Once a done task has sat idle this long, its git-ignored build output is removed from its Upstash box. 0 = off." more="Build output is node_modules, dist, .cache, tmp and perf captures; this computer and SSH machines have their own settings above, and low-disk cleanup still runs at 0. A task that isn't done keeps it, and so does a folder a process still uses (a dev server, a shell); only low-disk cleanup frees an idle task's build output, and the task's log says what went. Only folders git ignores and doesn't track; uncommitted work is never touched."
         {...row("buildCleanupIdleMinutes")}
       >
         <input id={fid("bci")} type="number" min={0} max={43_200} className={inputClass} {...num("buildCleanupIdleMinutes")} />
@@ -1443,17 +1454,6 @@ function LimitsPanel({
         <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
           <input id={fid("gpc")} type="checkbox" checked={s.gitPartialClone} onChange={(e) => set("gitPartialClone", e.target.checked)} data-testid="git-partial-clone" />
           {s.gitPartialClone ? "On: blob:none mirrors" : "Off: full mirrors"}
-        </label>
-      </Row>
-      <Row
-        id={fid("gpt")}
-        label="Push at turn end"
-        help="After every agent turn in a repo project, Box Yard pushes the task's branch and saves uncommitted work (untracked files too) to a hidden ref on origin, refs/boxyard/wip/<task>, without committing in the task's repo." more="Archives then carry only what git can't, so a box can go at any time without losing code. Without write access it quietly keeps full archives. A project can override it."
-        {...row("gitPushAtTurnEnd")}
-      >
-        <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
-          <input id={fid("gpt")} type="checkbox" checked={s.gitPushAtTurnEnd} onChange={(e) => set("gitPushAtTurnEnd", e.target.checked)} data-testid="git-push-at-turn-end" />
-          {s.gitPushAtTurnEnd ? "On: branch and WIP pushed, small archives" : "Off: full archives"}
         </label>
       </Row>
       <div className="mt-2 space-y-2 rounded-xl border border-zinc-900 bg-zinc-900/40 p-4 text-xs leading-relaxed text-zinc-400">

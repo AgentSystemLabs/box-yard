@@ -661,22 +661,29 @@ describe("Settings search", () => {
   })
 
   it("groups the category dropdown, crosses dividers with arrow keys and finds provider fields by group", async () => {
-    section = "orchestrator"
+    section = "agents"
     seedSearchPanels(qc)
     render()
     const nav = document.querySelector<HTMLSelectElement>('[aria-label="Settings category"]')!
-    expect([...nav.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Agents & models", "Boxes & runners", "Integrations", "App"])
-    expect([...nav.options].slice(0, 4).map((o) => o.value)).toEqual(["orchestrator", "agents", "projects", "limits"])
+    expect([...nav.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Everyday", "Boxes & runners", "Integrations", "App"])
+    expect([...nav.options].slice(0, 4).map((o) => o.value)).toEqual(["agents", "limits", "orchestrator", "projects"])
     // Arrow navigation crosses a group divider and keeps roving focus on the selected tab.
-    act(() => document.querySelector('[data-section=orchestrator]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
-    await settle()
-    expect(section).toBe("agents")
     act(() => document.querySelector('[data-section=agents]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
     await settle()
+    expect(section).toBe("limits")
+    act(() => document.querySelector('[data-section=limits]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
+    await settle()
+    act(() => document.querySelector('[data-section=orchestrator]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
+    await settle()
+    expect(section).toBe("projects")
+    expect(document.activeElement?.getAttribute("data-section")).toBe("projects")
     act(() => document.querySelector('[data-section=projects]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
     await settle()
-    expect(section).toBe("limits")
-    expect(document.activeElement?.getAttribute("data-section")).toBe("limits")
+    act(() => document.querySelector('[data-section=voice]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
+    await settle()
+    expect(section).toBe("runners")
+    await search("memory guard")
+    expect(resultLabels()).toContain("Memory limit (% used)")
     await search("boxes runners daytona key")
     expect(resultLabels()).toContain("Daytona API key")
     const resultPanel = document.querySelector('[aria-label="Settings search results"]')!

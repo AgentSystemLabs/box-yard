@@ -140,7 +140,7 @@ export const SETTINGS_SECTIONS: SectionInfo[] = [
   {
     key: "limits",
     label: "Boxes & limits",
-    description: "The box pool, tasks at once, disk and memory headroom, cleanup, mirrors and git pushes.",
+    description: "Local task concurrency, memory guardrails, cleanup, cloud boxes and git pushes.",
     fields: [
       "maxBoxes",
       "boxCreateConcurrency",
@@ -193,12 +193,12 @@ export const SETTINGS_SECTIONS: SectionInfo[] = [
 ]
 
 /** One hierarchy drives navigation, provider groups and search breadcrumbs. Leaf IDs keep old deep links working. */
-// Daily model choices come first, then capacity and execution; setup and browser preferences follow.
+// Frequent task model choices and capacity come first, then execution, setup and browser preferences.
 export const SETTINGS_GROUPS: { label: string; sections: SettingsSection[] }[] = [
-  { label: "Agents & models", sections: ["orchestrator", "agents", "projects"] },
-  { label: "Boxes & runners", sections: ["limits", "runners", "costs"] },
+  { label: "Everyday", sections: ["agents", "limits", "orchestrator", "projects", "voice"] },
+  { label: "Boxes & runners", sections: ["runners", "costs"] },
   { label: "Integrations", sections: ["credentials", "identities", "connectors", "hooks"] },
-  { label: "App", sections: ["notifications", "voice", "appearance", "about"] },
+  { label: "App", sections: ["notifications", "appearance", "about"] },
 ]
 export const SETTINGS_TOP_SECTIONS = SETTINGS_GROUPS.flatMap((group) => group.sections.map((key) => SETTINGS_SECTIONS.find((s) => s.key === key)!))
 export const RUNNER_SECTIONS = SETTINGS_SECTIONS.filter((s) => s.parent === "runners")
@@ -215,10 +215,10 @@ export function settingsPath(section: SettingsSection): string[] {
 
 /** The URL query param that opens the dialog, e.g. `?settings=limits`. */
 export const SETTINGS_PARAM = "settings"
-export const DEFAULT_SECTION: SettingsSection = "orchestrator"
+export const DEFAULT_SECTION: SettingsSection = "agents"
 
 /** Other words for a section, in `?settings=` links and the command palette. */
-export const ALIASES: Record<string, SettingsSection> = { theme: "appearance", display: "appearance", runner: "runners", where: "runners", providers: "runners", identity: "identities", accounts: "identities", connector: "connectors", mcp: "connectors", oauth: "connectors", integrations: "connectors", gmail: "connectors", signing: "identities", keys: "credentials", credential: "credentials", setup: "credentials", tokens: "credentials", hook: "hooks", automations: "hooks", boxes: "limits", agent: "agents", workers: "agents", cost: "costs", usage: "costs", budget: "costs", spend: "costs", meter: "costs", speech: "voice", tts: "voice", gpu: "runners", gpus: "runners", default: "runners", vastai: "vast", "vast.ai": "vast", sandbox: "daytona", sandboxes: "daytona", container: "docker", containers: "docker" }
+export const ALIASES: Record<string, SettingsSection> = { theme: "appearance", display: "appearance", runner: "runners", where: "runners", providers: "runners", identity: "identities", accounts: "identities", connector: "connectors", mcp: "connectors", oauth: "connectors", integrations: "connectors", gmail: "connectors", signing: "identities", keys: "credentials", credential: "credentials", setup: "credentials", tokens: "credentials", hook: "hooks", automations: "hooks", boxes: "limits", memory: "limits", ram: "limits", agent: "agents", workers: "agents", cost: "costs", usage: "costs", budget: "costs", spend: "costs", meter: "costs", speech: "voice", tts: "voice", gpu: "runners", gpus: "runners", default: "runners", vastai: "vast", "vast.ai": "vast", sandbox: "daytona", sandboxes: "daytona", container: "docker", containers: "docker" }
 
 /** The section a `?settings=` value points at; unknown or empty values fall back to the first one. */
 export function parseSection(value: string | null | undefined): SettingsSection {

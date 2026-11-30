@@ -35,16 +35,18 @@ describe("settings nav", () => {
     expect(parseSection("limits")).toBe("limits")
     expect(parseSection("Boxes")).toBe("limits")
     expect(parseSection("about")).toBe("about")
-    expect(parseSection("nope")).toBe("orchestrator")
-    expect(parseSection(null)).toBe("orchestrator")
+    expect(parseSection("nope")).toBe("agents")
+    expect(parseSection(null)).toBe("agents")
+    expect(parseSection("memory")).toBe("limits")
+    expect(parseSection("ram")).toBe("limits")
   })
 
   it("steps through sections with wrap-around", () => {
-    expect(stepSection("orchestrator", 1)).toBe("agents")
-    expect(stepSection("agents", 1)).toBe("projects")
-    expect(stepSection("projects", 1)).toBe("limits")
-    expect(stepSection("orchestrator", -1)).toBe("about")
-    expect(stepSection("about", 1)).toBe("orchestrator")
+    expect(stepSection("orchestrator", 1)).toBe("projects")
+    expect(stepSection("agents", 1)).toBe("limits")
+    expect(stepSection("projects", 1)).toBe("voice")
+    expect(stepSection("agents", -1)).toBe("about")
+    expect(stepSection("about", 1)).toBe("agents")
   })
 
   it("puts model choices and capacity before setup, covering each category once", () => {
@@ -52,7 +54,7 @@ describe("settings nav", () => {
     expect(keys).toEqual(SETTINGS_TOP_SECTIONS.map((s) => s.key))
     expect(new Set(keys).size).toBe(keys.length)
     expect([...keys].sort()).toEqual(SETTINGS_SECTIONS.filter((s) => !s.parent).map((s) => s.key).sort())
-    expect(keys.slice(0, 6)).toEqual(["orchestrator", "agents", "projects", "limits", "runners", "costs"])
+    expect(keys.slice(0, 6)).toEqual(["agents", "limits", "orchestrator", "projects", "voice", "runners"])
     expect(settingsGroup("local")).toBe("Boxes & runners")
   })
 
