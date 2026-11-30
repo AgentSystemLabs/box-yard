@@ -1236,7 +1236,7 @@ function LimitsPanel({
         This computer and SSH machines
       </h4>
       <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
-        Task folders on your own computers aren't boxes, so the box cleanup above doesn't reach them. These settings do. They never touch a running, queued or starting task,
+        Task folders on your own computers aren't boxes, so cloud box cleanup doesn't reach them. These settings do. They never touch a running, queued or starting task,
         one waiting for an answer, a folder a process still uses (a dev server, an editor, a shell), or one with anything uncommitted, stashed or unpushed. Only done tasks'
         folders leave, archived first, and come back on their next message. Whatever goes is written to the task's log.
       </p>
