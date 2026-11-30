@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { SETTINGS_TOP_SECTIONS, RUNNER_SECTIONS, settingsRoot, settingsPath, changedKeys, changedSections, parseSection, savePatch, stepSection } from "../web/src/lib/settingsNav"
+import { SETTINGS_GROUPS, SETTINGS_SECTIONS, SETTINGS_TOP_SECTIONS, settingsGroup, RUNNER_SECTIONS, settingsRoot, settingsPath, changedKeys, changedSections, parseSection, savePatch, stepSection } from "../web/src/lib/settingsNav"
 import type { Settings } from "../shared/types"
 
 const base: Settings = {
@@ -40,10 +40,20 @@ describe("settings nav", () => {
   })
 
   it("steps through sections with wrap-around", () => {
-    expect(stepSection("orchestrator", 1)).toBe("projects")
-    expect(stepSection("projects", 1)).toBe("agents")
+    expect(stepSection("orchestrator", 1)).toBe("agents")
+    expect(stepSection("agents", 1)).toBe("projects")
+    expect(stepSection("projects", 1)).toBe("limits")
     expect(stepSection("orchestrator", -1)).toBe("about")
     expect(stepSection("about", 1)).toBe("orchestrator")
+  })
+
+  it("puts model choices and capacity before setup, covering each category once", () => {
+    const keys = SETTINGS_GROUPS.flatMap((g) => g.sections)
+    expect(keys).toEqual(SETTINGS_TOP_SECTIONS.map((s) => s.key))
+    expect(new Set(keys).size).toBe(keys.length)
+    expect([...keys].sort()).toEqual(SETTINGS_SECTIONS.filter((s) => !s.parent).map((s) => s.key).sort())
+    expect(keys.slice(0, 6)).toEqual(["orchestrator", "agents", "projects", "limits", "runners", "costs"])
+    expect(settingsGroup("local")).toBe("Boxes & runners")
   })
 
   it("groups provider deep links under one category and keeps their search paths", () => {
@@ -54,7 +64,7 @@ describe("settings nav", () => {
     for (const s of RUNNER_SECTIONS) {
       expect(parseSection(s.key)).toBe(s.key)
       expect(settingsRoot(s.key)).toBe("runners")
-      expect(stepSection(s.key, 1)).toBe("credentials")
+      expect(stepSection(s.key, 1)).toBe("costs")
     }
     expect(settingsPath("daytona")).toEqual(["Box providers", "Daytona"])
     expect(settingsPath("runpod")).toEqual(["Box providers", "GPU clouds", "RunPod GPU"])

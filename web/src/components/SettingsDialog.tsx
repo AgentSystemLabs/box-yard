@@ -5,6 +5,8 @@ import { useAgentSettings, useHealth, useModels, useResetSettings, useSaveSettin
 import {
   SETTINGS_SECTIONS,
   SETTINGS_TOP_SECTIONS,
+  SETTINGS_GROUPS,
+  settingsGroup,
   settingsRoot,
   SETTING_ENV,
   changedKeys,
@@ -77,7 +79,7 @@ import {
 
 
 const SECTION_ICON: Record<SettingsSection, LucideIcon> = { orchestrator: Network, projects: FolderGit2, agents: Bot, runners: Server, local: Laptop, upstash: Cloud, credentials: KeyRound, identities: Fingerprint, connectors: Plug, runpod: Cpu, vast: Cpu, daytona: Cpu, docker: Container, machines: Server, hooks: Webhook, limits: Boxes, costs: DollarSign, notifications: Bell, voice: Volume2, appearance: Palette, about: Info }
-const TOP_TABS: SettingsTab<SettingsSection>[] = SETTINGS_TOP_SECTIONS.map((s) => ({ key: s.key, label: s.label, icon: SECTION_ICON[s.key] }))
+const TOP_TABS: SettingsTab<SettingsSection>[] = SETTINGS_TOP_SECTIONS.map((s) => ({ key: s.key, label: s.label, group: settingsGroup(s.key), icon: SECTION_ICON[s.key] }))
 /** Categories with nothing to save: a list, or facts. With no change pending anywhere, their footer is just Close. */
 const NO_DRAFT_SECTIONS: SettingsSection[] = ["projects", "about"]
 
@@ -539,13 +541,13 @@ export function SettingsDialog({
 
   return (
     <Modal
-      size="xl"
+      size="wide"
       title="Settings"
       description="Nothing changes until you Save."
       dirty={dirty}
       onClose={() => void close()}
       onSubmit={submit}
-      className="settings-dialog @container/settings sm:h-[min(88dvh,56rem)]"
+      className="settings-dialog @container/settings sm:h-[min(94dvh,64rem)]"
       bodyClassName="settings-body @container flex min-h-0 flex-1 flex-col"
       footer={
         <>
@@ -597,13 +599,13 @@ export function SettingsDialog({
     >
       <SettingsSearchProvider value={searchRegistry}>
       {/* Where the tabs fold into a dropdown (SettingsTabs), search is a button beside it until pressed, then takes its place (at the dropdown's height, so nothing under it moves). */}
-      <div className={cx("shrink-0 border-b border-zinc-900 p-3", !(searchOpen || query) && "@max-3xl:hidden")}>
+      <div className={cx("shrink-0 border-b border-zinc-900 p-2", !(searchOpen || query) && "@max-3xl:hidden")}>
         {/* One focus ring, the box's (as the composer's): the field inside draws none of its own. */}
-        <div data-control-boundary className="flex min-h-11 items-center gap-2 rounded-lg border border-control bg-zinc-900 px-3 @max-3xl:h-11 has-[>input:focus-visible]:border-yard-500 has-[>input:focus-visible]:outline-2 has-[>input:focus-visible]:outline-offset-2 has-[>input:focus-visible]:outline-(color:--focus-ink)">
+        <div data-control-boundary className="settings-search-box flex min-h-11 items-center gap-2 rounded-lg border border-control bg-zinc-900 px-2 has-[>input:focus-visible]:border-yard-500 has-[>input:focus-visible]:outline-2 has-[>input:focus-visible]:outline-offset-2 has-[>input:focus-visible]:outline-(color:--focus-ink)">
           <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-zinc-500" />
           <input
             ref={searchRef} type="search" aria-label="Search settings" placeholder="Search settings…" value={query}
-            className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-zinc-100 outline-none! [&::-webkit-search-cancel-button]:appearance-none"
+            className="settings-search-input min-h-11 min-w-0 flex-1 bg-transparent text-base text-zinc-100 outline-none! [&::-webkit-search-cancel-button]:appearance-none"
             onChange={(e) => {
               setQuery(e.target.value)
               if (e.target.value.trim()) setVisited(SETTINGS_SECTIONS.map((s) => s.key))
@@ -651,7 +653,10 @@ export function SettingsDialog({
         {!searching && rootSection !== section && <button type="button" data-settings-back onClick={() => onSection(rootSection)} className="mb-4 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-yard-300"><ArrowLeft aria-hidden="true" className="h-4 w-4" />Box providers</button>}
         {searching && matches.length === 0 && <div className="py-10 text-center"><p className="text-sm text-zinc-200">No settings found</p><p className="mt-2 text-xs text-zinc-500">Try a different word, like model, signing or voice.</p></div>}
         <SettingsDraftContext.Provider value={registry}>
-          {SETTINGS_SECTIONS.filter((sec) => visited.includes(sec.key)).map(({ key: category }) => (
+          {SETTINGS_GROUPS.map((group) => (
+            <div key={group.label}>
+              <h3 hidden={!searching || ![...searchCategories].some((key) => settingsGroup(key) === group.label)} className="mb-2 border-b border-zinc-800 pb-2 text-xs font-medium text-zinc-400"><SearchHighlight text={group.label} /></h3>
+          {group.sections.flatMap((root) => SETTINGS_SECTIONS.filter((sec) => settingsRoot(sec.key) === root && visited.includes(sec.key))).map(({ key: category }) => (
             <div key={category} hidden={!searching && category !== section} data-settings-section={category}>
               {category === "notifications" ? (
                 <NotificationsPanel fid={fid} />
@@ -800,7 +805,7 @@ export function SettingsDialog({
                       </div>
                     </Row>
                   )}
-                  <h4 data-settings-context className="mt-6 border-t border-zinc-900 pt-5 text-sm font-semibold text-zinc-100">Project Captains</h4>
+                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Project Captains</h4>
                   <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
                     Each project's Captain wakes on its task events, so it runs far more often than the Coordinator. Set its agent, model and effort separately to tune that cost.
                     Captains share the auto-compact threshold above. The icon below is every Captain's look; a project can pick its own in its settings.
@@ -890,7 +895,7 @@ export function SettingsDialog({
                   >
                     <CaptainIconPicker id={fid("cicon")} value={s.captainIcon} onChange={(v) => v && set("captainIcon", v)} testId="captain-icon" />
                   </Row>
-                  <h4 data-settings-context className="mt-6 border-t border-zinc-900 pt-5 text-sm font-semibold text-zinc-100">Quick questions</h4>
+                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Quick questions</h4>
                   <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
                     A task's side questions, and Reply and Ask on the Coordinator's and Captains' messages. Each one answers read-only beside its chat, which never sees it. By
                     default they run on their chat's model and effort; a small model like Haiku answers sooner and costs less.
@@ -937,7 +942,7 @@ export function SettingsDialog({
                       testId="quick-question-effort"
                     />
                   </Row>
-                  <h4 data-settings-context className="mt-6 border-t border-zinc-900 pt-5 text-sm font-semibold text-zinc-100">Project notes</h4>
+                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Project notes</h4>
                   <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
                     Every agent in a project starts with its notes. Agents only suggest notes; each project's Captain curates them into a small set of lasting rules, and you can edit
                     them on the project's Notes tab.
@@ -984,7 +989,7 @@ export function SettingsDialog({
                       {...field("notesMaxTokens")}
                     />
                   </Row>
-                  <h4 data-settings-context className="mt-6 border-t border-zinc-900 pt-5 text-sm font-semibold text-zinc-100">When a task's PR merges</h4>
+                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">When a task's PR merges</h4>
                   <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
                     Box Yard checks open PRs with GitHub about once a minute, with each project's own token. A project can turn either of these off (or on) in its settings, and a task can stay open from its details (ⓘ). Hooks on "PR merged" still run too, right after.
                   </p>
@@ -1011,7 +1016,7 @@ export function SettingsDialog({
                       {(s.closeIssuesOnMerge ?? true) ? "On: closed after a merge into an epic branch, with a comment" : "Off: only GitHub closes them (default branch)"}
                     </label>
                   </Row>
-                  <h4 data-settings-context className="mt-6 border-t border-zinc-900 pt-5 text-sm font-semibold text-zinc-100">New comments on open PRs</h4>
+                  <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">New comments on open PRs</h4>
                   <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
                     A task with an open PR shows how many comments were written since you last opened the PR from a link in Box Yard. Opening the PR again reads them.
                   </p>
@@ -1039,23 +1044,6 @@ export function SettingsDialog({
                 </Panel>
               ) : category === "agents" ? (
                 <Panel section="agents">
-                  <Row
-                    id={fid("on")}
-                    label="Your name"
-                    help="What the Coordinator, Captains and agents call you in their prompts and labels. Until you save a name, that’s “the owner”."
-                    {...row("ownerName")}
-                  >
-                    {/* Never saved: the default is the placeholder, not a name someone typed, and emptying the field goes back to it. */}
-                    <input
-                      id={fid("on")}
-                      className={inputClass}
-                      value={current?.sources.ownerName === "default" && !changed.includes("ownerName") ? "" : s.ownerName}
-                      placeholder={DEFAULT_OWNER_NAME}
-                      maxLength={40}
-                      onChange={(e) => set("ownerName", e.target.value || (current?.sources.ownerName === "default" ? current.settings.ownerName : ""))}
-                      {...field("ownerName")}
-                    />
-                  </Row>
                   <Row
                     id={fid("acli")}
                     label="Agent"
@@ -1177,12 +1165,31 @@ export function SettingsDialog({
                       {...field("subtaskMaxChildren")}
                     />
                   </Row>
+                  <Row
+                    id={fid("on")}
+                    label="Your name"
+                    help="What the Coordinator, Captains and agents call you in their prompts and labels. Until you save a name, that’s “the owner”."
+                    {...row("ownerName")}
+                  >
+                    {/* Never saved: the default is the placeholder, not a name someone typed, and emptying the field goes back to it. */}
+                    <input
+                      id={fid("on")}
+                      className={inputClass}
+                      value={current?.sources.ownerName === "default" && !changed.includes("ownerName") ? "" : s.ownerName}
+                      placeholder={DEFAULT_OWNER_NAME}
+                      maxLength={40}
+                      onChange={(e) => set("ownerName", e.target.value || (current?.sources.ownerName === "default" ? current.settings.ownerName : ""))}
+                      {...field("ownerName")}
+                    />
+                  </Row>
                 </Panel>
               ) : category === "limits" ? (
                 <LimitsPanel s={s} set={set} row={row} field={field} fid={fid} sources={current?.sources} resets={resets} />
               ) : (
                 <CostsPanel s={s} set={set} row={row} field={field} fid={fid} />
               )}
+            </div>
+          ))}
             </div>
           ))}
         </SettingsDraftContext.Provider>
@@ -1225,6 +1232,60 @@ function LimitsPanel({
   const upstash = health.data?.provider === "upstash"
   return (
     <Panel section="limits">
+      <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100" data-testid="limits-own-computers">
+        This computer and SSH machines
+      </h4>
+      <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
+        Task folders on your own computers aren't boxes, so the box cleanup above doesn't reach them. These settings do. They never touch a running, queued or starting task,
+        one waiting for an answer, a folder a process still uses (a dev server, an editor, a shell), or one with anything uncommitted, stashed or unpushed. Only done tasks'
+        folders leave, archived first, and come back on their next message. Whatever goes is written to the task's log.
+      </p>
+      <Row
+        id={fid("la")}
+        label="Tasks running at once on this computer"
+        help={`Tasks of projects that run on this computer (project settings › Runs on) that may run at once here, every project's together; a project's own Tasks running at once limits only its own tasks within this. ${LOCAL_UNSANDBOXED}`} more={`They have their own queue: they never take a box slot or count toward Max tasks running at once. Each task works in its own folder in ${server.data?.localDir ?? "~/boxyard-workspaces"} (BOXYARD_LOCAL_DIR).`}
+        {...row("localAgents")}
+      >
+        <input
+          id={fid("la")}
+          type="number"
+          min={LOCAL_AGENTS_LIMITS.min}
+          max={LOCAL_AGENTS_LIMITS.max}
+          className={inputClass}
+          {...num("localAgents")}
+          data-testid="local-agents"
+        />
+      </Row>
+      <Row
+        id={fid("lfk")}
+        label="Task folders kept on this computer"
+        help={`Most task folders in ${server.data?.localDir ?? "~/boxyard-workspaces"}, and on each SSH machine. 0 = no limit.`}
+        more="Past it, the oldest done tasks' folders are archived and removed, but only when all their work is pushed. A task that isn't done keeps its folder."
+        {...row("localFoldersKept")}
+      >
+        <input id={fid("lfk")} type="number" min={0} max={1000} className={inputClass} {...num("localFoldersKept")} data-testid="local-folders-kept" />
+      </Row>
+      <Row
+        id={fid("lbc")}
+        label="Free a finished task's build output"
+        help="Once a task is done and all its work is pushed, remove the dependency and build output git ignores (node_modules, dist, build, .next, caches) from its folder within a couple of minutes." more="A task that isn't done keeps it (only low-disk cleanup frees it), and so does a folder a process still uses. Scratch folders and captures (tmp, shots, perf, reports) stay. The task's log and the agent's next prompt say what went, so it reinstalls first."
+        {...row("localBuildCleanup")}
+      >
+        <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
+          <input id={fid("lbc")} type="checkbox" checked={s.localBuildCleanup} onChange={(e) => set("localBuildCleanup", e.target.checked)} data-testid="local-build-cleanup" />
+          {s.localBuildCleanup ? "On: freed once the work is pushed" : "Off: only low-disk cleanup frees it"}
+        </label>
+      </Row>
+      <Row
+        id={fid("ldf")}
+        label="Low-disk cleanup (GB free)"
+        help="When the disk holding the task folders has less free space than this, Box Yard frees space until there's this much again. 0 = off."
+        more="It frees build output first (an idle task's too, unless a process still uses its folder), then removes the oldest done tasks' folders. Each task's log says what went. It checks every couple of minutes."
+        {...row("localDiskMinFreeGb")}
+      >
+        <input id={fid("ldf")} type="number" min={0} max={100_000} step={5} className={inputClass} {...num("localDiskMinFreeGb")} data-testid="local-disk-min-free" />
+      </Row>
+      <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Cloud boxes</h4>
       {/* Rarely touched: open when one of them isn't the default, so a ceiling set on purpose (or by env) shows. */}
       <details
         className="border-t border-zinc-900 py-4"
@@ -1391,59 +1452,6 @@ function LimitsPanel({
           <input id={fid("gpt")} type="checkbox" checked={s.gitPushAtTurnEnd} onChange={(e) => set("gitPushAtTurnEnd", e.target.checked)} data-testid="git-push-at-turn-end" />
           {s.gitPushAtTurnEnd ? "On: branch and WIP pushed, small archives" : "Off: full archives"}
         </label>
-      </Row>
-      <h4 data-settings-context className="mt-6 border-t border-zinc-900 pt-5 text-sm font-semibold text-zinc-100" data-testid="limits-own-computers">
-        This computer and SSH machines
-      </h4>
-      <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
-        Task folders on your own computers aren't boxes, so the box cleanup above doesn't reach them. These settings do. They never touch a running, queued or starting task,
-        one waiting for an answer, a folder a process still uses (a dev server, an editor, a shell), or one with anything uncommitted, stashed or unpushed. Only done tasks'
-        folders leave, archived first, and come back on their next message. Whatever goes is written to the task's log.
-      </p>
-      <Row
-        id={fid("la")}
-        label="Tasks running at once on this computer"
-        help={`Tasks of projects that run on this computer (project settings › Runs on) that may run at once here, every project's together; a project's own Tasks running at once limits only its own tasks within this. ${LOCAL_UNSANDBOXED}`} more={`They have their own queue: they never take a box slot or count toward Max tasks running at once. Each task works in its own folder in ${server.data?.localDir ?? "~/boxyard-workspaces"} (BOXYARD_LOCAL_DIR).`}
-        {...row("localAgents")}
-      >
-        <input
-          id={fid("la")}
-          type="number"
-          min={LOCAL_AGENTS_LIMITS.min}
-          max={LOCAL_AGENTS_LIMITS.max}
-          className={inputClass}
-          {...num("localAgents")}
-          data-testid="local-agents"
-        />
-      </Row>
-      <Row
-        id={fid("lfk")}
-        label="Task folders kept on this computer"
-        help={`Most task folders in ${server.data?.localDir ?? "~/boxyard-workspaces"}, and on each SSH machine. 0 = no limit.`}
-        more="Past it, the oldest done tasks' folders are archived and removed, but only when all their work is pushed. A task that isn't done keeps its folder."
-        {...row("localFoldersKept")}
-      >
-        <input id={fid("lfk")} type="number" min={0} max={1000} className={inputClass} {...num("localFoldersKept")} data-testid="local-folders-kept" />
-      </Row>
-      <Row
-        id={fid("lbc")}
-        label="Free a finished task's build output"
-        help="Once a task is done and all its work is pushed, remove the dependency and build output git ignores (node_modules, dist, build, .next, caches) from its folder within a couple of minutes." more="A task that isn't done keeps it (only low-disk cleanup frees it), and so does a folder a process still uses. Scratch folders and captures (tmp, shots, perf, reports) stay. The task's log and the agent's next prompt say what went, so it reinstalls first."
-        {...row("localBuildCleanup")}
-      >
-        <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
-          <input id={fid("lbc")} type="checkbox" checked={s.localBuildCleanup} onChange={(e) => set("localBuildCleanup", e.target.checked)} data-testid="local-build-cleanup" />
-          {s.localBuildCleanup ? "On: freed once the work is pushed" : "Off: only low-disk cleanup frees it"}
-        </label>
-      </Row>
-      <Row
-        id={fid("ldf")}
-        label="Low-disk cleanup (GB free)"
-        help="When the disk holding the task folders has less free space than this, Box Yard frees space until there's this much again. 0 = off."
-        more="It frees build output first (an idle task's too, unless a process still uses its folder), then removes the oldest done tasks' folders. Each task's log says what went. It checks every couple of minutes."
-        {...row("localDiskMinFreeGb")}
-      >
-        <input id={fid("ldf")} type="number" min={0} max={100_000} step={5} className={inputClass} {...num("localDiskMinFreeGb")} data-testid="local-disk-min-free" />
       </Row>
       <div className="mt-2 space-y-2 rounded-xl border border-zinc-900 bg-zinc-900/40 p-4 text-xs leading-relaxed text-zinc-400">
         <p>

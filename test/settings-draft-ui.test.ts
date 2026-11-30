@@ -660,6 +660,33 @@ describe("Settings search", () => {
     expect(writes()).toEqual([{ method: "PUT", url: "/api/agent-settings", body: expect.objectContaining({ gpuProvider: "daytona" }) }])
   })
 
+  it("groups the category dropdown, crosses dividers with arrow keys and finds provider fields by group", async () => {
+    section = "orchestrator"
+    seedSearchPanels(qc)
+    render()
+    const nav = document.querySelector<HTMLSelectElement>('[aria-label="Settings category"]')!
+    expect([...nav.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Agents & models", "Boxes & runners", "Integrations", "App"])
+    expect([...nav.options].slice(0, 4).map((o) => o.value)).toEqual(["orchestrator", "agents", "projects", "limits"])
+    // Arrow navigation crosses a group divider and keeps roving focus on the selected tab.
+    act(() => document.querySelector('[data-section=orchestrator]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
+    await settle()
+    expect(section).toBe("agents")
+    act(() => document.querySelector('[data-section=agents]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
+    await settle()
+    act(() => document.querySelector('[data-section=projects]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
+    await settle()
+    expect(section).toBe("limits")
+    expect(document.activeElement?.getAttribute("data-section")).toBe("limits")
+    await search("boxes runners daytona key")
+    expect(resultLabels()).toContain("Daytona API key")
+    const resultPanel = document.querySelector('[aria-label="Settings search results"]')!
+    expect([...resultPanel.querySelectorAll("h3")].filter(visible).map((e) => e.textContent)).toContain("Boxes & runners")
+    await search("integrations github token")
+    expect(resultLabels()).toContain("GitHub token")
+    expect([...resultPanel.querySelectorAll("h3")].filter(visible).map((e) => e.textContent)).toContain("Integrations")
+    expect(writes()).toEqual([])
+  })
+
   it("shows nested category paths and indexes them in any word order", async () => {
     section = "daytona"
     seedSearchPanels(qc)

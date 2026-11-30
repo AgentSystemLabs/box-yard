@@ -193,10 +193,20 @@ export const SETTINGS_SECTIONS: SectionInfo[] = [
 ]
 
 /** One hierarchy drives navigation, provider groups and search breadcrumbs. Leaf IDs keep old deep links working. */
-export const SETTINGS_TOP_SECTIONS = SETTINGS_SECTIONS.filter((s) => !s.parent)
+// Daily model choices come first, then capacity and execution; setup and browser preferences follow.
+export const SETTINGS_GROUPS: { label: string; sections: SettingsSection[] }[] = [
+  { label: "Agents & models", sections: ["orchestrator", "agents", "projects"] },
+  { label: "Boxes & runners", sections: ["limits", "runners", "costs"] },
+  { label: "Integrations", sections: ["credentials", "identities", "connectors", "hooks"] },
+  { label: "App", sections: ["notifications", "voice", "appearance", "about"] },
+]
+export const SETTINGS_TOP_SECTIONS = SETTINGS_GROUPS.flatMap((group) => group.sections.map((key) => SETTINGS_SECTIONS.find((s) => s.key === key)!))
 export const RUNNER_SECTIONS = SETTINGS_SECTIONS.filter((s) => s.parent === "runners")
 export function settingsRoot(section: SettingsSection): SettingsSection {
   return SETTINGS_SECTIONS.find((s) => s.key === section)!.parent ?? section
+}
+export function settingsGroup(section: SettingsSection): string {
+  return SETTINGS_GROUPS.find((group) => group.sections.includes(settingsRoot(section)))!.label
 }
 export function settingsPath(section: SettingsSection): string[] {
   const info = SETTINGS_SECTIONS.find((s) => s.key === section)!
