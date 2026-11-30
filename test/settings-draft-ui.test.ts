@@ -378,6 +378,9 @@ describe("Settings search", () => {
 
   it("edits a Codex catalog model from search and saves it with the normal Settings draft", async () => {
     section = "agents"
+    qc.setQueryData(keys.codexModels, { source: "cli", fetchedAt: 123, models: [
+      { id: "gpt-6.2-astra", label: "GPT-6.2 Astra", efforts: ["high", "xhigh"] },
+    ] })
     render()
     const choose = async (el: HTMLSelectElement, value: string) => {
       act(() => {
@@ -386,17 +389,16 @@ describe("Settings search", () => {
       })
       await settle()
     }
-    await choose(document.querySelector<HTMLSelectElement>('[data-testid="agent-cli"]')!, "codex")
-    await search("gpt-6-luna")
-    expect(resultLabels()).toContain("Codex model")
+    await search("gpt-6.2-astra")
+    expect(resultLabels()).toContain("Codex default model")
     const model = document.querySelector<HTMLSelectElement>('[data-testid="agent-codex-model"]')!
     expect(model.value).toBe("gpt-6.1-sol")
-    await choose(model, "gpt-6-luna")
+    await choose(model, "gpt-6.2-astra")
     expect(writes()).toEqual([])
     await click(document.querySelector('[aria-label="Clear settings search"]'))
-    expect(model.value).toBe("gpt-6-luna")
+    expect(model.value).toBe("gpt-6.2-astra")
     await click(saveButton())
-    expect(writes()).toMatchObject([{ method: "PUT", url: "/api/agent-settings", body: { agentCli: "codex", agentCodexModel: "gpt-6-luna" } }])
+    expect(writes()).toMatchObject([{ method: "PUT", url: "/api/agent-settings", body: { agentCli: "claude", agentCodexModel: "gpt-6.2-astra" } }])
   })
 
   it("edits the real fields, preserves browser and server drafts across queries and clearing, then saves them together", async () => {
