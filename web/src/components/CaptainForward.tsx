@@ -130,6 +130,7 @@ export const TaskComposer = memo(function TaskComposer({
   )
 
   const sendToCaptain = useCallback(() => {
+    box.current?.focus()
     flushSync(() => setToCaptain(true))
     handle.current?.submit()
   }, [])
@@ -170,7 +171,7 @@ export const TaskComposer = memo(function TaskComposer({
               <CaptainIcon projectId={task.projectId} className="h-3.5 w-3.5" />
               Send to Captain
             </button>
-            <button type="button" onClick={() => setDismissed(true)} aria-label="Keep it for the task" title="Keep it for the task" className={cx(CHIP, "px-1.5 text-yard-300/70 hover:text-yard-100")}>
+            <button type="button" onClick={() => { box.current?.focus(); setDismissed(true) }} aria-label="Keep it for the task" title="Keep it for the task" className={cx(CHIP, "px-1.5 text-yard-300/70 hover:text-yard-100")}>
               <X className="h-3.5 w-3.5" aria-hidden />
             </button>
           </span>
@@ -291,7 +292,7 @@ export const TaskComposer = memo(function TaskComposer({
 
 /**
  * The way out of a NOTE's mode, back to messaging the agent: at 320px the chip that turned it on is in the More menu.
- * A press keeps the caret (and a phone's keyboard) where it was; from the keyboard, focus goes to the text.
+ * Focus returns to the draft when leaving the mode.
  */
 function NoteClose({ onClose, box }: { onClose: () => void; box: RefObject<HTMLTextAreaElement | null> }) {
   return (
@@ -301,8 +302,8 @@ function NoteClose({ onClose, box }: { onClose: () => void; box: RefObject<HTMLT
       aria-label="Back to the agent"
       title="Back to the agent"
       onMouseDown={(e) => e.preventDefault()}
-      onClick={(e) => {
-        if (document.activeElement === e.currentTarget) box.current?.focus()
+      onClick={() => {
+        box.current?.focus()
         onClose()
       }}
       className={cx(TAP_AREA, "grid h-6 w-6 shrink-0 place-items-center rounded-md text-yard-300/70 hover:bg-zinc-800 hover:text-yard-100 focus-visible:ring-2 focus-visible:ring-yard-500/40 focus-visible:outline-none pointer-coarse:w-11")}
