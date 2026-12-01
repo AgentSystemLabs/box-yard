@@ -109,8 +109,9 @@ export function PrDetailsSection({ task, onOpenTask }: { task: PrStatusTask; onO
         <PrFacts d={d} newComments={prNewCommentsOf(task)} />
       )}
       {answer?.checkedAt && (
+        // Short enough for one line on a phone: ⓘ gives its time a 44px tap height, so a wrapped line spreads out.
         <p className="text-xs text-zinc-500">
-          From GitHub <TimeAgo ts={answer.checkedAt} />. It refreshes every minute while this page is open.
+          From GitHub <TimeAgo ts={answer.checkedAt} /> · refreshes every minute
         </p>
       )}
       <PrAgents prUrl={task.prUrl} onOpenTask={onOpenTask} currentTaskId={task.id} />
