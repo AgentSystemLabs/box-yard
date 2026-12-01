@@ -1,5 +1,5 @@
 // Task identity and current state stay visible above the transcript, in one row. Secondary details and actions live in ⓘ.
-import { taskSessionHref, projectChatHref } from "../lib/navigation"
+import { navigateApp, taskSessionHref, projectChatHref } from "../lib/navigation"
 import { daytonaSize } from "../../../shared/runnerSizes"
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { Link, useLocation } from "wouter"
@@ -28,7 +28,7 @@ import { DeleteFailedTaskButton } from "./DeleteFailedTaskButton"
 import { TaskStatusIcon } from "./TaskIcon"
 import { FilesChip } from "./TaskFiles"
 import { MergePrMenuItem } from "./MergePr"
-import { PrStatusChip } from "./PrStatus"
+import { PrDetailsSection, PrStatusChip } from "./PrStatus"
 import { pushStateLine } from "../lib/pushState"
 import type { Artifact, PreviewLink, Project, Schedule, Task } from "../../../shared/types"
 import { RUNNER_LABEL } from "../../../shared/runner"
@@ -619,6 +619,16 @@ function TaskMenu({
               </button>
             </div>
           </section>
+          {/* Its PR's checks, review and files (the header's PR chip goes straight to GitHub); Merge PR is in Actions. */}
+          {task.prUrl && (
+            <PrDetailsSection
+              task={task}
+              onOpenTask={(id) => {
+                setOpen(false)
+                navigateApp(taskSessionHref(id))
+              }}
+            />
+          )}
           <div className="grid items-start gap-x-6 gap-y-5 text-xs text-zinc-400 @min-[34rem]/details:grid-cols-2">
             <DetailGroup title="Task">
               <Detail label="Status">

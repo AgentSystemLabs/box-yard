@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-// The task header's PR chip says the one thing to know about the PR, and opens a sheet with checks, merge, review,
-// files, the tasks that worked on it, Open on GitHub and Merge PR.
+// The task header's PR chip says the one thing to know about the PR and goes straight to it on GitHub; the task's
+// details (ⓘ) have its checks, merge, review, files and the tasks that worked on it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { PrStatusChip, type PrStatusTask } from "../web/src/components/PrStatus.js"
+import { PrDetailsSection, PrStatusChip, type PrStatusTask } from "../web/src/components/PrStatus.js"
 import { ConfirmHost } from "../web/src/components/ConfirmDialog.js"
 import { checksLine, mergeLine, prSignal, reviewLine } from "../web/src/lib/prDetails.js"
 import type { PrDetails, PrDetailsAnswer } from "../shared/prDetails.js"
@@ -78,7 +78,7 @@ describe("the PR's signal and lines", () => {
   })
 })
 
-// The task as the task list has it, for the sheet's "Worked on by".
+// The task as the task list has it, for the details' "Worked on by".
 const listed: Task = {
   id: "task_prchip0001", projectId: "prj_site01", title: "Retry webhooks", prompt: "", status: "pr_ready",
   boxId: null, sessionId: "s", branch: "webhook-retry", prUrl, prState: "open",
@@ -148,12 +148,13 @@ describe("PrStatusChip", () => {
       }, { timeout: 3000, interval: 5 })
     })
   const facts = () => document.querySelector('[data-testid="pr-facts"]')
+  const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const render = async (t: PrStatusTask) => {
     act(() =>
       root.render(
         createElement(
           QueryClientProvider,
-          { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+          { client: client() },
           createElement("header", { className: "@container/head" }, createElement(PrStatusChip, { task: t })),
           createElement(ConfirmHost),
         ),
@@ -161,10 +162,11 @@ describe("PrStatusChip", () => {
     )
     await flush()
   }
-  const chip = () => document.querySelector<HTMLButtonElement>("[data-pr-state]")!
-  const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]')
-  const open = async () => {
-    await act(async () => void chip().click())
+  const chip = () => document.querySelector<HTMLAnchorElement>("[data-pr-state]")!
+  const section = () => document.querySelector<HTMLElement>('[data-testid="task-details-pr"]')
+  /** The PR's part of the task details (ⓘ), as TaskHeader's details show it. */
+  const openDetails = async (t: PrStatusTask, onOpenTask: (id: string) => void = () => {}) => {
+    act(() => root.render(createElement(QueryClientProvider, { client: client() }, createElement(PrDetailsSection, { task: t, onOpenTask }))))
     await until(() => facts() || document.querySelector('[data-testid="pr-error"]'))
   }
 
@@ -187,12 +189,37 @@ describe("PrStatusChip", () => {
     expect(chip().outerHTML).not.toContain("merged")
   })
 
-  it("opens the sheet: failing checks link to their logs, conflicts say what Merge PR does, then review and files", async () => {
-    await render(task())
-    await open()
-    expect(chip().getAttribute("aria-expanded")).toBe("true")
-    const s = sheet()!
-    expect(s.querySelector("h2")!.textContent).toContain("PR #76 · Open")
+  it("is a link to the PR on GitHub in a new tab, with its ↗, and opens no sheet", async () => {
+    // Inside something clickable (a row, a card): following the link doesn't also click it.
+    const outer = vi.fn()
+    act(() =>
+      root.render(
+        createElement(QueryClientProvider, { client: client() }, createElement("header", { className: "@container/head", onClick: outer }, createElement(PrStatusChip, { task: task() }))),
+      ),
+    )
+    await flush()
+    const a = chip()
+    expect(a.tagName).toBe("A")
+    expect(a.getAttribute("href")).toBe(prUrl)
+    expect(a.target).toBe("_blank")
+    expect(a.rel).toContain("noopener")
+    expect(a.getAttribute("aria-haspopup")).toBeNull()
+    // The ↗ folds away with the words in a narrow header; the glyph and number stay.
+    expect(a.querySelector("[data-external-mark]")!.getAttribute("class")).toContain("@max-[36rem]/head:sr-only")
+    // happy-dom would navigate a target=_blank link; the click handlers are what's under test.
+    a.addEventListener("click", (e) => e.preventDefault())
+    await act(async () => void a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })))
+    expect(outer).not.toHaveBeenCalled()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it("details: failing checks link to their logs, conflicts say what Merge PR does, then review and files", async () => {
+    await openDetails(task())
+    const s = section()!
+    expect(s.querySelector("h3")!.textContent).toContain("Pull request")
+    const link = s.querySelector<HTMLAnchorElement>("h3 a[data-pr-state]")!
+    expect(link.getAttribute("href")).toBe(prUrl)
+    expect(link.textContent).toContain("PR #76")
     expect(s.textContent).toContain("webhook-retry → main")
     expect(s.querySelector('[data-testid="pr-title"]')!.textContent).toBe("Retry webhooks with backoff")
     const checks = s.querySelector<HTMLElement>('[data-testid="pr-checks"]')!
@@ -217,86 +244,61 @@ describe("PrStatusChip", () => {
     expect(s.textContent).toContain("From GitHub")
   })
 
-  it("says which tasks worked on the PR, and a row closes the sheet and opens that task", async () => {
-    history.replaceState(null, "", "/?session=task_other0001")
-    await render(task())
-    await open()
-    await until(() => sheet()!.querySelector('[data-testid="pr-agent"]'))
+  it("details: says which tasks worked on the PR, and a row opens that task", async () => {
+    const opened = vi.fn()
+    await openDetails(task(), opened)
+    await until(() => section()!.querySelector('[data-testid="pr-agent"]'))
     expect(calls).toContain("GET /api/prs/acme/site/76/tasks")
-    const section = sheet()!.querySelector<HTMLElement>('[data-testid="pr-agents"]')!
-    expect(section.querySelector("h2")!.textContent).toContain("Worked on by")
-    await until(() => section.querySelectorAll('[data-testid="pr-agent"]').length === 2)
-    const [here, row] = [...section.querySelectorAll<HTMLElement>('[data-testid="pr-agent"]')]
-    // The task the sheet is in reads "This task" and links nowhere.
+    const agentsSection = section()!.querySelector<HTMLElement>('[data-testid="pr-agents"]')!
+    expect(agentsSection.textContent).toContain("Worked on by")
+    await until(() => agentsSection.querySelectorAll('[data-testid="pr-agent"]').length === 2)
+    const [here, row] = [...agentsSection.querySelectorAll<HTMLElement>('[data-testid="pr-agent"]')]
+    // The task the details are of reads "This task" and links nowhere.
     expect(here!.textContent).toContain("This task")
     expect(here!.textContent).toContain("Opened it")
     expect(here!.tagName).not.toBe("A")
     expect(row!.tagName).toBe("A")
     expect(row!.textContent).toContain("Fix the retry backoff")
     await act(async () => void row!.click())
-    expect(sheet()).toBeNull()
-    expect(new URLSearchParams(location.search).get("session")).toBe("task_prhelp0001")
+    expect(opened).toHaveBeenCalledWith("task_prhelp0001")
   })
 
-  it("acts from the sheet: Open on GitHub, and Merge PR through the shared confirm", async () => {
-    await render(task())
-    await open()
-    const github = sheet()!.querySelector<HTMLAnchorElement>('[data-testid="pr-open-github"]')!
-    expect(github.getAttribute("href")).toBe(prUrl)
-    expect(github.target).toBe("_blank")
-    const merge = sheet()!.querySelector<HTMLButtonElement>('[data-merge-state="ready"]')!
-    expect(merge.textContent).toContain("Merge PR…")
-    await act(async () => void merge.click())
-    const confirm = [...document.querySelectorAll('[role="dialog"]')].at(-1)!
-    expect(confirm.textContent).toContain("Merge PR #76?")
-    await act(async () => void [...confirm.querySelectorAll("button")].find((b) => b.textContent === "Send merge request")!.click())
-    await until(() => calls.includes("POST /api/tasks/task_prchip0001/merge"))
-    expect(calls).toContain("POST /api/tasks/task_prchip0001/merge")
-    // The PR sheet is still open underneath.
-    expect(document.querySelector('[data-testid="pr-facts"]')).not.toBeNull()
-  })
-
-  it("folds a pending merge into the chip instead of the signal, and the sheet's Merge PR waits", async () => {
+  it("folds a pending merge into the chip instead of the signal", async () => {
     await render(task({ mergeRequest: { prNumber: 76, prUrl, requestedAt: 1, deliveredAt: 2 } }))
     expect(chip().textContent).toContain("merging…")
     expect(chip().querySelector('[data-testid="pr-signal"]')).toBeNull()
     expect(chip().querySelector('[data-testid="pr-signal-badge"]')).toBeNull()
-    await open()
-    const merge = sheet()!.querySelector<HTMLButtonElement>("[data-merge-state]")!
-    expect(merge.disabled).toBe(true)
-    expect(merge.textContent).toContain("Merge requested…")
+    expect(chip().title).toContain("The agent is merging")
   })
 
-  it("asks about a merged PR only when the sheet opens, and has no Merge PR or merge row for it", async () => {
+  it("asks about a merged PR only when the details open, and has no merge row for it", async () => {
     answer = { details: details({ state: "merged", mergedAt: Date.now() - 3_600_000, mergedBy: "cody" }), error: null, checkedAt: Date.now() }
     await render(task({ prState: "merged", status: "done" }))
     expect(calls).toEqual([])
     expect(chip().className).toContain("border-merged")
     expect(chip().getAttribute("data-pr-signal")).toBeNull()
-    await open()
+    await openDetails(task({ prState: "merged", status: "done" }))
     expect(calls.filter((c) => c.endsWith("/pr"))).toEqual(["GET /api/tasks/task_prchip0001/pr"])
-    const s = sheet()!
-    expect(s.querySelector("h2")!.textContent).toContain("PR #76 · Merged")
+    const s = section()!
+    expect(s.querySelector("h3 a")!.textContent).toContain("Merged #76")
     expect(s.textContent).toContain("Into main by cody")
     expect(s.querySelector('[data-testid="pr-merge"]')).toBeNull()
     expect(s.querySelector("[data-merge-state]")).toBeNull()
-    expect(s.querySelector('[data-testid="pr-open-github"]')).not.toBeNull()
   })
 
-  it("says why there are no details, still offers Open on GitHub, and tries again", async () => {
+  it("details: says why there are no facts, still links the PR, and tries again", async () => {
     answer = { details: null, error: "This project has no GitHub token, so its PR's checks can't be read.", checkedAt: null }
     await render(task())
     await until(() => calls.length)
     expect(chip().getAttribute("data-pr-signal")).toBeNull()
-    await open()
-    const s = sheet()!
+    await openDetails(task())
+    const s = section()!
     expect(s.querySelector('[data-testid="pr-error"]')!.textContent).toContain("Can't show its checks, review or files: This project has no GitHub token")
     expect(s.querySelector('[data-testid="pr-title"]')!.textContent).toBe("Retry webhooks")
-    expect(s.querySelector('[data-testid="pr-open-github"]')).not.toBeNull()
+    expect(s.querySelector("h3 a")!.getAttribute("href")).toBe(prUrl)
     answer = { details: details(), error: null, checkedAt: Date.now() }
     await act(async () => void [...s.querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click())
     await until(facts)
-    expect(sheet()!.querySelector('[data-testid="pr-checks"]')!.textContent).toContain("All 12 passed")
-    expect(chip().getAttribute("data-pr-signal")).toBe("passing")
+    expect(section()!.querySelector('[data-testid="pr-checks"]')!.textContent).toContain("All 12 passed")
   })
 })

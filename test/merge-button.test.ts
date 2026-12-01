@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The "Merge PR" button (the PR sheet, the details' item and cards): when it shows, its confirm step, the queued / requested states and the client duplicate guard.
+// The "Merge PR" button (the details' item and cards; the header's PR chip only links to GitHub): when it shows, its confirm step, the queued / requested states and the client duplicate guard.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, createElement, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -113,7 +113,7 @@ describe("Merge PR button", () => {
   beforeEach(() => {
     qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     qc.setQueryData(keys.tasks, [task()])
-    // Anything not answered below (the PR sheet's GitHub details) stays in flight.
+    // Anything not answered below (the header chip's GitHub details) stays in flight.
     fetchMock = vi.fn(() => new Promise(() => {}))
     vi.stubGlobal("fetch", fetchMock)
     host = document.createElement("div")
@@ -135,8 +135,6 @@ describe("Merge PR button", () => {
   const button = (state?: string) => document.querySelector<HTMLButtonElement>(state ? `[data-merge-state="${state}"]` : "[data-merge-state]")
   const byText = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes(text))
   const answer = (body: unknown, status = 200) => fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { status }))
-  /** The header's PR chip opens the PR sheet, whose footer has Merge PR. */
-  const openSheet = () => click(document.querySelector("[data-pr-state]")!)
   /** The task details' (ⓘ) item. */
   const menuItem = (t: Task) => createElement(MergePrMenuItem, { task: t, onPicked: () => {} })
 
@@ -148,20 +146,19 @@ describe("Merge PR button", () => {
       menuItem(t),
       createElement(PrChip, { task: task({ prState: "merged" }) }),
     ))
-    await openSheet()
     const actions = [...document.querySelectorAll<HTMLElement>("[data-merge-state]")]
-    expect(actions).toHaveLength(3)
+    // The card's button and the details' item; the header's PR chip is only a link to GitHub.
+    expect(actions).toHaveLength(2)
     for (const action of actions) {
       expect(action.className).not.toMatch(/merged|purple|violet/)
       expect(action.classList.contains("min-h-11")).toBe(true)
     }
-    // The buttons (the card's, the sheet's) are filled neutral; the details' item is a menu row.
-    const sheet = document.querySelector('[role="dialog"] [data-merge-state]')!
-    for (const action of [host.querySelector('[aria-label^="Merge the PR of"]')!, sheet]) {
-      expect(action.classList.contains("bg-zinc-800")).toBe(true)
-      expect(action.classList.contains("text-zinc-200")).toBe(true)
-    }
-    const merged = host.querySelector("a")!
+    // The card's button is filled neutral; the details' item is a menu row.
+    const card = host.querySelector('[aria-label^="Merge the PR of"]')!
+    expect(card.classList.contains("bg-zinc-800")).toBe(true)
+    expect(card.classList.contains("text-zinc-200")).toBe(true)
+    expect(host.querySelector('a[data-pr-state="open"]')!.getAttribute("href")).toBe(url)
+    const merged = host.querySelector('a[data-pr-state="merged"]')!
     expect(merged.textContent).toContain("Merged #12")
     expect(merged.className).toContain("text-merged-fg")
   })
@@ -195,19 +192,15 @@ describe("Merge PR button", () => {
     render(menuItem(task({ mergeRequest: pending(5) })))
     expect(button("requested")?.textContent).toContain("Merge requested…")
     expect(button("requested")?.disabled).toBe(true)
-    // The PR sheet's button too.
+    // The header's PR chip folds it in.
     render(createElement(PrStatusChip, { task: task({ mergeRequest: pending(5) }) }))
-    await openSheet()
-    expect(button("requested")?.textContent).toContain("Merge requested…")
-    expect(button("requested")?.disabled).toBe(true)
+    expect(document.querySelector("[data-pr-state]")!.textContent).toContain("merging…")
   })
 
-  it("renders nothing for merged, closed and draft PRs, in the PR sheet, the menu and on cards", async () => {
+  it("renders nothing for merged, closed and draft PRs, in the menu and on cards", async () => {
     for (const prState of ["merged", "closed", "draft"] as const) {
       const t = task({ prState })
       render(createElement("div", null, createElement(PrStatusChip, { task: t }), menuItem(t), createElement(MergePrCardButton, { task: t })))
-      await openSheet()
-      expect(document.querySelector('[role="dialog"]')).not.toBeNull()
       expect(button()).toBeNull()
       render(null)
     }
