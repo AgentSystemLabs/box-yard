@@ -87,12 +87,6 @@ export function isNewTaskKey(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey
 /** The New task dialog's Start task: ⌘↵ / Ctrl+Enter from any of its fields. */
 export const startTaskChord = (mac: boolean): Chord => [capsFor(mac).mod, "Enter"]
 
-/** Empty the New task box: ⌥⇧X / Alt+Shift+X, by key position (Option changes the letter on a Mac). */
-export const clearTaskChord = (mac: boolean): Chord => [capsFor(mac).alt, capsFor(mac).shift, "X"]
-
-export const isClearTaskKey = (e: Pick<KeyboardEvent, "altKey" | "shiftKey" | "metaKey" | "ctrlKey" | "code" | "repeat">) =>
-  e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.repeat && e.code === "KeyX"
-
 /** "commands, PRs, files or projects". */
 const orList = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : (words[0] ?? ""))
 
@@ -161,10 +155,7 @@ export function shortcutGroups({ mac, dictation }: { mac: boolean; dictation: Di
     },
     {
       title: "New task dialog",
-      rows: [
-        { id: "start-task", label: "Start the task", keys: [startTaskChord(mac)] },
-        { id: "clear-task", label: "Clear what's written and attached", keys: [clearTaskChord(mac)] },
-      ],
+      rows: [{ id: "start-task", label: "Start the task", keys: [startTaskChord(mac)] }],
     },
     {
       title: "File preview",
