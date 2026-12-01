@@ -365,6 +365,86 @@ describe("New task popover", () => {
   })
 })
 
+describe("the clear hotkey (⌥⇧X)", () => {
+  const CLEAR = { code: "KeyX", altKey: true, shiftKey: true }
+  /** A Mac's Option letter: the hotkey goes by key position. */
+  const pressClear = (el: Element, init: KeyboardEventInit = {}) => press(el, "˛", { ...CLEAR, ...init })
+  const attach = async () => {
+    stubUploads((upload) => upload.respond(201, { id: "upload_spec01", name: "spec.txt", size: 3, mime: "text/plain" }))
+    const picker = popover()!.querySelector<HTMLInputElement>('input[type="file"]')!
+    Object.defineProperty(picker, "files", { configurable: true, value: [new File(["txt"], "spec.txt", { type: "text/plain" })] })
+    await act(async () => void picker.dispatchEvent(new Event("change", { bubbles: true })))
+    expect(popover()!.textContent).toContain("spec.txt")
+  }
+
+  it("empties the popover and its draft, and leaves it open with the caret in it", () => {
+    render()
+    open()
+    expect(popover()!.textContent).not.toContain("clear")
+    type(textarea(), "Not this after all")
+    expect(popover()!.textContent).toContain("clear")
+    button("More options").focus()
+    expect(pressClear(button("More options")).defaultPrevented).toBe(true)
+    expect(textarea().value).toBe("")
+    expect(loadDraft("prj_alpha1")).toBe("")
+    expect(document.activeElement).toBe(textarea())
+    expect(popover()!.textContent).not.toContain("clear")
+  })
+
+  it("leaves other chords, a held key and an input method alone", () => {
+    render()
+    open()
+    type(textarea(), "Keep me")
+    for (const init of [{ altKey: false }, { shiftKey: false }, { metaKey: true }, { ctrlKey: true }, { code: "KeyC" }, { repeat: true }, { isComposing: true }])
+      expect(pressClear(textarea(), init).defaultPrevented).toBe(false)
+    expect(textarea().value).toBe("Keep me")
+  })
+
+  it("clears the full dialog's prompt, title and files, keeping how it runs", async () => {
+    render()
+    open()
+    type(textarea(), "Match the spec")
+    click(button("More options"))
+    await attach()
+    const title = popover()!.querySelector<HTMLInputElement>("input:not([type])")!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(title, "Spec")
+      title.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    const effort = popover()!.querySelector<HTMLSelectElement>("[data-testid=new-task-effort]")!
+    act(() => {
+      effort.value = "max"
+      effort.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    expect(title.value).toBe("Spec")
+    pressClear(title)
+    expect(textarea().value).toBe("")
+    expect(title.value).toBe("")
+    expect(popover()!.textContent).not.toContain("spec.txt")
+    expect(effort.value).toBe("max")
+    expect(document.activeElement).toBe(textarea())
+    // Cancel keeps nothing of it.
+    click(button("Cancel"))
+    expect(readDraft(newTaskDraftKey("prj_alpha1"))).toEqual({ text: "", files: [] })
+  })
+
+  it("works in the phone's bottom sheet, files and all", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener() {}, removeEventListener() {} }))
+    render()
+    open()
+    click(button("More options"))
+    await attach()
+    type(textarea(), "on the go")
+    click(button("Cancel"))
+    open()
+    expect(popover()!.querySelectorAll("[data-attachment]")).toHaveLength(1)
+    pressClear(textarea())
+    expect(textarea().value).toBe("")
+    expect(popover()!.querySelectorAll("[data-attachment]")).toHaveLength(0)
+    expect(popover()).not.toBeNull()
+  })
+})
+
 describe("a task added from the sidebar as context", () => {
   afterEach(() => void delete (document as { elementFromPoint?: unknown }).elementFromPoint)
 

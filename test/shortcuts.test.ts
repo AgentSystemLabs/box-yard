@@ -44,6 +44,8 @@ describe("shortcutGroups", () => {
     expect(row(pc, "newline")!.keys).toEqual([["Shift", "Enter"]])
     expect(row(pc, "github")!.keys).toEqual([["#"]])
     expect(row(pc, "project")!.keys).toEqual([["%"]])
+    expect(row(mac, "clear-task")!.keys).toEqual([["⌥", "⇧", "X"]])
+    expect(row(pc, "clear-task")!.keys).toEqual([["Alt", "Shift", "X"]])
   })
 
   it("lists dictation with the chord from Settings, held, and leaves it out when there's none", () => {

@@ -8,9 +8,9 @@ import { useLocation } from "wouter"
 import { AlertTriangle, ChevronDown, ChevronUp, FileText, KeyRound, Laptop, Loader2, Paperclip, Plus, ShieldAlert, SlidersHorizontal, X } from "lucide-react"
 import { newClientId, useAgentSettings, useCreateTask, useModels, useProjects, useSettings } from "../lib/queries"
 import { clearNewTaskDraft, draftScope, newTaskDraftKey, saveDraft } from "../lib/newTask"
-import { attachFiles, draftAttachments, filesHold, readDraft, removeFile, retryFile, setDraftText, useDraft, useDraftKey } from "../lib/composerDraft"
+import { attachFiles, clearDraft, draftAttachments, filesHold, readDraft, removeFile, retryFile, setDraftText, useDraft, useDraftKey } from "../lib/composerDraft"
 import { primeSendSound } from "../lib/sendSound"
-import { startTaskChord } from "../lib/shortcuts"
+import { clearTaskChord, isClearTaskKey, startTaskChord } from "../lib/shortcuts"
 import { isMac } from "../lib/useDictation"
 import { EFFORT_LABEL, findModel } from "../../../shared/models"
 import { EffortPicker, ModelPicker } from "./ModelPicker"
@@ -193,6 +193,15 @@ export function NewTaskPopover({
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   const labelId = `${id}-label`
+  const mac = isMac()
+  const clearable = text !== "" || files.length > 0
+  // ⌥⇧X: the text and its files go; the box stays open, on the project it had, with the caret in it.
+  const onClearKey = (e: ReactKeyboardEvent) => {
+    if (!takesClearKey(e)) return false
+    emptyField(input.current)
+    clearDraft(key)
+    return true
+  }
 
   // Blank text isn't kept as a draft.
   useEffect(() => () => saveDraft(scope, readDraft(key).text), [scope, key])
@@ -286,6 +295,7 @@ export function NewTaskPopover({
         // Enter sends it, so a phone's keyboard says so, and a screen reader (the hint beside the heading is drawn only).
         enterKeyHint="send"
         aria-description={`Enter to ${onStart ? "send" : "start"}, Shift+Enter for a new line`}
+        aria-keyshortcuts={CLEAR_KEYSHORTCUT}
         className={cx(inputClass, GROWS)}
       />
       {/* Wraps when a long label doesn't fit beside the other button; the tap areas keep 44px on a touch screen. */}
@@ -320,7 +330,7 @@ export function NewTaskPopover({
 
   if (narrow)
     return (
-      <Modal placement="sheet" title={<span id={labelId}>{heading}</span>} description={projectId ? project?.name : undefined} onClose={() => onClose(true)} bodyClassName="px-4 pt-3 pb-4">
+      <Modal placement="sheet" title={<span id={labelId}>{heading}</span>} description={projectId ? project?.name : undefined} onClose={() => onClose(true)} onKeyDown={onClearKey} bodyClassName="px-4 pt-3 pb-4">
         {form}
       </Modal>
     )
@@ -333,7 +343,7 @@ export function NewTaskPopover({
       aria-labelledby={labelId}
       tabIndex={-1}
       style={pos}
-      onKeyDown={(e) => trapKeys(e, panel.current, () => onClose(true))}
+      onKeyDown={(e) => onClearKey(e) || trapKeys(e, panel.current, () => onClose(true))}
       className="fixed z-40 flex flex-col rounded-xl border border-zinc-800 bg-zinc-950 p-3 shadow-2xl shadow-black/50 focus:outline-none"
     >
       <div className="mb-2 flex items-baseline gap-3 px-0.5">
@@ -344,6 +354,12 @@ export function NewTaskPopover({
         <span className="ml-auto shrink-0 text-[11px] text-zinc-500" aria-hidden>
           <Kbd>↵</Kbd> {onStart ? "send" : "start"} · <Kbd>Shift</Kbd>
           <Kbd>↵</Kbd> new line
+          {clearable && (
+            <>
+              {" · "}
+              <ClearHint mac={mac} />
+            </>
+          )}
         </span>
       </div>
       {form}
@@ -406,6 +422,35 @@ function SelectionQuote({ text }: { text: string }) {
         </button>
       )}
     </div>
+  )
+}
+
+const CLEAR_KEYSHORTCUT = "Alt+Shift+X"
+
+/** ⌥⇧X, taken even when there's nothing to clear: a Mac would type "˛" for it. */
+function takesClearKey(e: ReactKeyboardEvent) {
+  if (e.nativeEvent.isComposing || !isClearTaskKey(e)) return false
+  e.preventDefault()
+  return true
+}
+
+/** Delete a field's text as typing would, so ⌘Z / Ctrl+Z brings it back, and leave the caret in it. */
+function emptyField(el: HTMLInputElement | HTMLTextAreaElement | null) {
+  if (!el) return
+  el.focus()
+  if (!el.value) return
+  el.select()
+  document.execCommand?.("delete")
+}
+
+function ClearHint({ mac }: { mac: boolean }) {
+  return (
+    <>
+      {clearTaskChord(mac).map((cap) => (
+        <Kbd key={cap}>{cap}</Kbd>
+      ))}{" "}
+      clear
+    </>
   )
 }
 
@@ -491,7 +536,8 @@ function anchorStyle(trigger: HTMLElement | null, height: number, align: Align):
 /**
  * The full New task form: the prompt, an optional title (made from the prompt when blank), and the options the
  * popover leaves out: agent, model, effort and "Run on this computer" (folded into one line that says what the task
- * runs with), files and env vars. ⌘↵ / Ctrl+Enter starts it from any field. `onCancel` gets the prompt so the
+ * runs with), files and env vars. ⌘↵ / Ctrl+Enter starts it from any field, and ⌥⇧X / Alt+Shift+X clears the prompt,
+ * title and files, keeping the project and how it runs. `onCancel` gets the prompt so the
  * popover's draft keeps it.
  */
 export function NewTaskDialog({
@@ -541,6 +587,7 @@ export function NewTaskDialog({
   const agentCli = cli || projectCli
   const picker = useRef<HTMLInputElement>(null)
   const promptRef = useRef<HTMLTextAreaElement>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
   const models = useModels()
   const mac = isMac()
   const optionsId = useId()
@@ -576,6 +623,14 @@ export function NewTaskDialog({
 
   const add = (picked: File[]) => attachFiles(key, picked, maxMb)
 
+  const clear = () => {
+    emptyField(titleRef.current)
+    emptyField(promptRef.current)
+    setTitle("")
+    setPrompt("")
+    clearDraft(key)
+  }
+
   const uploading = files.some((f) => f.status === "uploading")
   // A selection is a task without a word more.
   const canStart = Boolean(prompt.trim()) && !uploading && Boolean(projectId)
@@ -596,6 +651,7 @@ export function NewTaskDialog({
       dirty={Boolean(title || env) || prompt !== initialPrompt || files.length !== initialFiles}
       onClose={() => onCancel(prompt)}
       onKeyDown={(e) => {
+        if (takesClearKey(e)) return clear()
         // ⌘↵ / Ctrl+Enter starts it from any field: Enter alone is a new line in the prompt.
         if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return
         e.preventDefault()
@@ -629,6 +685,8 @@ export function NewTaskDialog({
             <span aria-hidden className="mr-auto text-[11px] text-zinc-500 max-sm:hidden">
               <Kbd>{startTaskChord(mac)[0]}</Kbd>
               <Kbd>↵</Kbd> to start
+              {" · "}
+              <ClearHint mac={mac} />
             </span>
           )}
           <Button type="button" variant="ghost" onClick={() => onCancel(prompt)}>
@@ -663,12 +721,13 @@ export function NewTaskDialog({
           className={cx(inputClass, GROWS)}
           rows={4}
           value={prompt}
+          aria-keyshortcuts={CLEAR_KEYSHORTCUT}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="Goal, constraints, and what done looks like."
         />
       </Field>
       <Field label="Title (optional)">
-        <input className={cx(inputClass, "text-ellipsis")} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={autoTitle} />
+        <input ref={titleRef} className={cx(inputClass, "text-ellipsis")} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={autoTitle} />
       </Field>
       <div className="@container flex flex-col gap-4">
         <button
