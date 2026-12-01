@@ -6,7 +6,7 @@ import { buildUsageLedger } from "../server/usageLedger.js"
 import { SPEND_RUN_LIMIT, spendTokens, type SpendBreakdown, type SpendTotals } from "../shared/spendBreakdown.js"
 import { tmpDir } from "./helpers.js"
 
-// The $ in a task's or a Captain's header: every run under the model and harness it ran on, priced as the Usage page
+// The cost breakdown in a task's ⓘ or a Captain's ⋯: every run under the model and harness it ran on, priced as the Usage page
 // prices it, adding up to the total; a task's subtasks apart from its own runs.
 
 const T0 = Date.UTC(2026, 10, 1)
