@@ -1551,7 +1551,7 @@ export function createBoxYard(
   api.post("/tasks/:id/reopen", (req, res) => {
     res.json(tasks.reopenTask(req.params.id!))
   })
-  // The task page's PR sheet: the PR's checks, mergeability, review and files, from GitHub (server/prDetails.ts).
+  // The task details' PR section: the PR's checks, mergeability, review and files, from GitHub (server/prDetails.ts).
   api.get("/tasks/:id/pr", async (req, res) => {
     res.json(await tasks.prDetails.get(req.params.id!))
   })

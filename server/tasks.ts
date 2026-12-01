@@ -654,7 +654,7 @@ export class TaskManager {
   private readonly settings: SettingsStore
   /** Polls GitHub for the state of every open PR. */
   readonly prs: PrTracker
-  /** The task page's PR sheet: checks, mergeability, review and files, asked from GitHub on demand. */
+  /** The task details' PR section: checks, mergeability, review and files, asked from GitHub on demand. */
   readonly prDetails: PrDetailsSource
   /** New comments on open PRs since each was last opened from Box Yard (server/prComments.ts). */
   readonly prComments: PrCommentTracker
