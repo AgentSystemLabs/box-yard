@@ -443,13 +443,13 @@ function emptyField(el: HTMLInputElement | HTMLTextAreaElement | null) {
   document.execCommand?.("delete")
 }
 
-function ClearHint({ mac }: { mac: boolean }) {
+function ClearHint({ mac, label = "clear" }: { mac: boolean; label?: string }) {
   return (
     <>
       {clearTaskChord(mac).map((cap) => (
         <Kbd key={cap}>{cap}</Kbd>
       ))}{" "}
-      clear
+      {label}
     </>
   )
 }
@@ -686,7 +686,7 @@ export function NewTaskDialog({
               <Kbd>{startTaskChord(mac)[0]}</Kbd>
               <Kbd>↵</Kbd> to start
               {" · "}
-              <ClearHint mac={mac} />
+              <ClearHint mac={mac} label="to clear" />
             </span>
           )}
           <Button type="button" variant="ghost" onClick={() => onCancel(prompt)}>
