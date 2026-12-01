@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Archive,
   ChevronRight,
+  CircleDollarSign,
   CirclePause,
   Clock,
   Cpu,
@@ -80,7 +81,7 @@ import { EmptyCaptain } from "./EmptyCaptain"
 import { focusComposer, useComposerFocus } from "../lib/chatSwitch"
 import { useWarmCaptain } from "../lib/captainWarm"
 import { Loading } from "./Loading"
-import { SpendButton } from "./SpendBreakdown"
+import { SpendSheet } from "./SpendBreakdown"
 import type { Attachment, CaptainCompaction, CaptainMessage, CaptainSource, CaptainState, Project } from "../../../shared/types"
 
 const NO_MESSAGES: CaptainMessage[] = []
@@ -766,7 +767,6 @@ function CentreCaptainHeader({ project, state, lastActive }: { project: Project;
           {/* Context readings stay out of the header, as in the Coordinator's: the meter is in ⋯, which shows the percentage when it's nearly full. */}
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {!sidebarInline && <SearchButton />}
-            <SpendButton scope={{ kind: "captain", projectId: project.id, name: project.name, version: String(lastActive ?? "") }} />
             <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} />
             <ChatControls name={`the ${project.name} Captain`} />
           </div>
@@ -801,7 +801,6 @@ function PanelCaptainHeader({ project, state, lastActive, onClose, backLabel }: 
           </ChatSwitcher>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <SpendButton scope={{ kind: "captain", projectId: project.id, name: project.name, version: String(lastActive ?? "") }} />
           <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} />
           <PanelControls name={`${project.name} Captain`} />
         </div>
@@ -841,8 +840,8 @@ function ContextFact({ tokens, window, compacting, queued }: MeterProps) {
 }
 
 /**
- * ⋯: the Captain's model (it opens Settings, where every Captain's is picked), last activity and context, then
- * Project settings and compaction history. The header has no meter: with auto-compact off (a `meter`), from where the
+ * ⋯: the Captain's model (it opens Settings, where every Captain's is picked), last activity and context, then its
+ * cost breakdown (not worth a header button of its own), Project settings and compaction history. The header has no meter: with auto-compact off (a `meter`), from where the
  * sheet's bar changes colour the button shows the percentage beside ⋯ in the bar's tone, and its name and tooltip say
  * it. A sheet like the task header's ⓘ (a Modal portalled to the body), so the header's overflow can't clip it.
  */
@@ -852,6 +851,7 @@ function CaptainMenu({ project, meter, model, lastActive }: { project: Project; 
   const openProjectSettings = useOpenProjectSettings()
   const openSettings = useOpenSettings()
   const [history, setHistory] = useState(false)
+  const [spend, setSpend] = useState(false)
   const compactions = useCaptainCompactions(project.id)
   const count = compactions.data?.length ?? 0
   const facts = Boolean(model || lastActive || meter)
@@ -934,6 +934,10 @@ function CaptainMenu({ project, meter, model, lastActive }: { project: Project; 
             </div>
           )}
           <div className={cx("space-y-0.5", facts && "border-t border-zinc-800/80 pt-1.5")}>
+            <button type="button" className={menuItem} onClick={then(() => setSpend(true))} aria-haspopup="dialog" data-testid="captain-spend">
+              <CircleDollarSign className="h-3.5 w-3.5 text-zinc-500" aria-hidden />
+              <span className="flex-1">Cost breakdown</span>
+            </button>
             <button type="button" className={menuItem} onClick={then(() => openProjectSettings(project.id))} data-testid="captain-project-settings">
               <Settings className="h-3.5 w-3.5 text-zinc-500" />
               <span className="flex-1">Project settings</span>
@@ -952,6 +956,7 @@ function CaptainMenu({ project, meter, model, lastActive }: { project: Project; 
         </Modal>
       )}
       {history && <CompactionHistory compactions={compactions.data ?? []} onClose={() => setHistory(false)} />}
+      {spend && <SpendSheet scope={{ kind: "captain", projectId: project.id, name: project.name, version: String(lastActive ?? "") }} onClose={() => setSpend(false)} />}
     </>
   )
 }

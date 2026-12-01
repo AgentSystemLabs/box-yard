@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Check,
   CheckCircle2,
+  CircleDollarSign,
   Copy,
   DoorOpen,
   Globe,
@@ -42,7 +43,7 @@ import { PlacementDetails } from "./PlacementChip"
 import { IdentityBadge } from "./IdentityBadge"
 import { useOpenSettings } from "./SettingsHost"
 import { HEAD_CONTAINER } from "../lib/contextVisibility"
-import { SpendButton } from "./SpendBreakdown"
+import { SpendSheet } from "./SpendBreakdown"
 import { DismissButton, Modal, modalDepth } from "./Modal"
 import { TaskCrumbs } from "./TreeNav"
 import { SidebarMenuButton } from "./Sidebar"
@@ -118,9 +119,6 @@ export function TaskHeader({
     </div>
   )
   const menu = <TaskMenu task={task} project={project} schedule={schedule} open={details} setOpen={setDetails} />
-  // Its spend so far, after the chips (Mark done and Reopen stay last before ⓘ): an open breakdown follows a running
-  // turn, as the version is what the task's cost says.
-  const spend = <SpendButton scope={{ kind: "task", id: task.id, title: task.title, version: `${task.claudeCostUsd}:${task.claudeTokens}` }} />
   if (phone && onBack)
     return (
       <header data-testid="task-header" className={cx(HEAD_CONTAINER, "sticky top-0 z-20 shrink-0 border-b border-zinc-800/70 bg-zinc-950/95 backdrop-blur")}>
@@ -129,7 +127,6 @@ export function TaskHeader({
             <SidebarMenuButton />
             {tree ? <TaskCrumbs task={task} project={project} /> : <DismissButton kind="back" label={backLabel} onClick={onBack} className={cx("relative z-10 -ml-1", backClassName)} />}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
-              {spend}
               {ready ? <MarkDoneButton task={task} crowded={false} /> : task.status === "done" && <ReopenButton task={task} crowded={false} />}
               {/* Delete keeps 8px off ⓘ: a slip beside it shouldn't land on it. */}
               {task.status === "failed" && <DeleteFailedTaskButton task={task} className="mr-1.5" />}
@@ -171,10 +168,9 @@ export function TaskHeader({
         {/* On a row of their own they keep 4px off the title's row and the header's edge. */}
         <div className="my-1 ml-1 flex shrink-0 items-center pointer-coarse:my-0">{chips}</div>
       </div>
-      {/* Its cost, then the task's own action (Mark done, Reopen, Delete), then ⓘ, Pin and Close, stay on the title's
-          row: they never wrap with the chips. */}
+      {/* The task's own action (Mark done, Reopen, Delete), then ⓘ, Pin and Close, stay on the title's row: they never
+          wrap with the chips. */}
       <div className="flex h-11 shrink-0 items-center gap-0.5 @min-[36rem]/head:gap-1.5">
-        {spend}
         {ready && <MarkDoneButton task={task} crowded={crowded} />}
         {task.status === "done" && <ReopenButton task={task} crowded={crowded} />}
         {task.status === "failed" && <DeleteFailedTaskButton task={task} className="@max-[36rem]/head:mr-1.5" />}
@@ -458,7 +454,7 @@ const dangerItem = cx(menuItemBase, "text-red-300 hover:bg-red-500/10 hover:text
  * ⓘ and the details sheet it opens (the title opens it too, so the header holds `open`). An info icon, not ⋯: the sheet
  * is about the task (its state, branch, where it runs), as a phone's ⓘ beside a conversation's name opens its details;
  * ⋯ promises a short menu. Its less common actions come first, Stop and Delete last among them, so none sits a screen
- * of details away.
+ * of details away. Its cost breakdown is one of them: not worth a header button of its own.
  */
 function TaskMenu({
   task,
@@ -476,6 +472,8 @@ function TaskMenu({
   const primary = primaryAction(task.status)
   const [, navigate] = useLocation()
   const [portOpen, setPortOpen] = useState(false)
+  const [spend, setSpend] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const markDone = useMarkDone()
   const reopen = useReopenTask()
   const stop = useStopTask()
@@ -491,6 +489,7 @@ function TaskMenu({
   return (
     <div className="relative">
       <button
+        ref={trigger}
         type="button"
         className={cx(ICON_BUTTON, "-mr-1.5 pointer-coarse:-mr-2.5")}
         aria-label="Task details and more actions"
@@ -536,6 +535,20 @@ function TaskMenu({
               <Knob on={Boolean(task.stayOpenOnMerge)} />
             </button>
             <div className="grid gap-x-4 @min-[34rem]/details:grid-cols-2">
+              <button
+                type="button"
+                className={menuItem}
+                data-testid="task-menu-spend"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  // The sheet takes ⓘ as the place focus returns to, not this row that's about to go.
+                  trigger.current?.focus()
+                  setOpen(false)
+                  setSpend(true)
+                }}
+              >
+                <CircleDollarSign className="h-3.5 w-3.5 text-zinc-500" aria-hidden /> Cost breakdown
+              </button>
               {portOpen ? (
                 <OpenPortForm taskId={task.id} onDone={() => setOpen(false)} />
               ) : (
@@ -686,6 +699,8 @@ function TaskMenu({
           </div>
         </Modal>
       )}
+      {/* An open breakdown follows a running turn: its version is what the task's cost says. */}
+      {spend && <SpendSheet scope={{ kind: "task", id: task.id, title: task.title, version: `${task.claudeCostUsd}:${task.claudeTokens}` }} onClose={() => setSpend(false)} />}
     </div>
   )
 }

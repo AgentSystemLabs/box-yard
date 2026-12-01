@@ -1,10 +1,9 @@
-// The $ in a task's (or subtask's) header and a Captain's: what it has spent on its agent's model calls, opened in a
-// sheet. Its own total and tokens, then by model and harness, then run by run, newest first; a task's subtasks apart from
-// its own spend, and the two together. From GET /api/tasks/:id/usage or /api/projects/:id/captain/usage
+// "Cost breakdown" in a task's (or subtask's) ⓘ sheet and a Captain's ⋯ menu (not worth a header button of its own):
+// what it has spent on its agent's model calls, opened in a sheet. Its own total and tokens, then by model and harness,
+// then run by run, newest first; a task's subtasks apart from its own spend, and the two together. From GET /api/tasks/:id/usage or /api/projects/:id/captain/usage
 // (shared/spendBreakdown.ts), fetched when it opens, never with the page. Every figure is text: no bars, no hover-only
 // detail (tooltips only repeat exact token counts).
-import { useState, type ReactNode } from "react"
-import { CircleDollarSign } from "lucide-react"
+import { type ReactNode } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { api } from "../lib/api"
 import { money, pct } from "../lib/usage"
@@ -23,36 +22,11 @@ export type SpendScope =
   | { kind: "task"; id: string; title: string; version?: string }
   | { kind: "captain"; projectId: string; name: string; version?: string }
 
-/** Drawn like the task header's ⓘ: 32px with a mouse, 44px to a finger. */
-const SPEND_BUTTON =
-  "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-yard-500 focus-visible:outline-none aria-expanded:text-zinc-100 pointer-coarse:h-11 pointer-coarse:w-11"
-
-export function SpendButton({ scope, className }: { scope: SpendScope; className?: string }) {
-  const [open, setOpen] = useState(false)
-  const name = scope.kind === "task" ? "this task's" : "the Captain's"
-  return (
-    <>
-      <button
-        type="button"
-        data-testid="spend-button"
-        aria-label="Cost breakdown"
-        title={`Cost breakdown: ${name} tokens and spend by model`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className={cx(SPEND_BUTTON, className)}
-      >
-        <CircleDollarSign className="h-[18px] w-[18px]" aria-hidden />
-      </button>
-      {open && <SpendSheet scope={scope} onClose={() => setOpen(false)} />}
-    </>
-  )
-}
-
 export const spendUrl = (scope: SpendScope) =>
   scope.kind === "task" ? `/api/tasks/${encodeURIComponent(scope.id)}/usage` : `/api/projects/${encodeURIComponent(scope.projectId)}/captain/usage`
 
-function SpendSheet({ scope, onClose }: { scope: SpendScope; onClose: () => void }) {
+/** Opened from a menu row, which closes its menu first: focus goes back to the menu's trigger when it closes. */
+export function SpendSheet({ scope, onClose }: { scope: SpendScope; onClose: () => void }) {
   const url = spendUrl(scope)
   const q = useQuery({ queryKey: ["spend", url, scope.version ?? null], queryFn: () => api<SpendBreakdown>(url), placeholderData: keepPreviousData })
   return (

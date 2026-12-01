@@ -3,14 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { SpendButton, SpendDetail, spendUrl, type SpendScope } from "../web/src/components/SpendBreakdown.js"
+import { SpendDetail, SpendSheet, spendUrl, type SpendScope } from "../web/src/components/SpendBreakdown.js"
+import { TaskHeader } from "../web/src/components/TaskHeader.js"
+import type { Project, Task } from "../shared/types.js"
 import { buildSpend, type SpendRow, type SpendTask } from "../server/spendBreakdown.js"
 import type { SpendBreakdown } from "../shared/spendBreakdown.js"
 import { taskSessionHref } from "../web/src/lib/navigation.js"
 
-// The $ in a task's and a Captain's header: it asks for the breakdown only when opened, and the sheet shows every
-// figure as text (totals, tokens, models with their harness, subtasks apart, runs newest first) and says plainly
-// which costs are estimated and which are unknown.
+// "Cost breakdown" in a task's ⓘ and a Captain's ⋯ (test/sidebar-ui.test.ts): it asks for the breakdown only when
+// opened, and the sheet shows every figure as text (totals, tokens, models with their harness, subtasks apart, runs
+// newest first) and says plainly which costs are estimated and which are unknown.
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -188,40 +190,53 @@ describe("SpendDetail", () => {
   })
 })
 
-describe("SpendButton", () => {
+describe("the cost breakdown in a task's ⓘ", () => {
+  const scope: SpendScope = { kind: "task", id: "tsk_1", title: "Example parent task", version: "1.55:100000" }
+  const project: Project = { id: "prj_a", name: "Example project", description: "", repo: null, baseBranch: "main", envKeys: [], notes: [], boxSize: null, createdAt: 0, updatedAt: 0 }
+  const task = { id: "tsk_1", projectId: "prj_a", title: "Example parent task", prompt: "", status: "idle", previews: [], turnCount: 1, pendingCount: 0, claudeCostUsd: 1.55, claudeTokens: 100_000, createdAt: T0, updatedAt: T0 } as unknown as Task
+  const dialog = (heading: string) => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find((d) => d.querySelector("h2")?.textContent === heading)
+  const info = () => document.querySelector<HTMLButtonElement>('button[aria-label="Task details and more actions"]')!
+
+  it("is a row in ⓘ, not a header button, and asks for nothing until it opens", async () => {
+    answers[spendUrl(scope)] = taskSpend()
+    show(createElement(TaskHeader, { task, project, schedule: null, files: [], onBack: () => {} }))
+    const header = document.querySelector('[data-testid="task-header"]')!
+    expect(header.querySelector('[data-testid="spend-button"], button[aria-label="Cost breakdown"], .lucide-circle-dollar-sign')).toBeNull()
+    info().focus()
+    await act(async () => void info().click())
+    const row = document.querySelector<HTMLButtonElement>('[data-testid="task-menu-spend"]')!
+    expect(dialog("Task details")!.contains(row)).toBe(true)
+    expect(text(row)).toBe("Cost breakdown")
+    expect(row.getAttribute("aria-haspopup")).toBe("dialog")
+    expect(row.querySelector("svg")!.getAttribute("class")).toContain("lucide-circle-dollar-sign")
+    // 44px: ⓘ's sheet gives every button its finger's height.
+    expect(row.closest<HTMLElement>(".overflow-y-auto")!.className).toContain("[&_button]:min-h-11")
+    await settle()
+    expect(requests.filter((u) => u.endsWith("/usage"))).toEqual([])
+
+    // ⓘ steps aside for the breakdown.
+    await act(async () => void row.click())
+    await settle()
+    expect(dialog("Task details")).toBeUndefined()
+    expect(requests.filter((u) => u.endsWith("/usage"))).toEqual(["/api/tasks/tsk_1/usage"])
+    const sheet = dialog("Cost breakdown")!
+    expect(text(sheet)).toContain("Example parent task")
+    expect(all("spend-total").map(text)).toEqual(["$1.55", "Unknown", "$1.55 +1 unknown"])
+
+    // Esc closes it, with focus back on ⓘ.
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })))
+    expect(document.querySelector('[data-testid="spend-detail"]')).toBeNull()
+    expect(document.activeElement).toBe(info())
+  })
+})
+
+describe("SpendSheet", () => {
   const task: SpendScope = { kind: "task", id: "tsk_1", title: "Example parent task", version: "1.55:100000" }
   const captain: SpendScope = { kind: "captain", projectId: "prj_a", name: "Example project" }
 
-  it("is a named 44px-to-a-finger button that asks for nothing until it opens", async () => {
-    answers[spendUrl(task)] = taskSpend()
-    show(createElement(SpendButton, { scope: task }))
-    const button = document.querySelector<HTMLButtonElement>('[data-testid="spend-button"]')!
-    expect(button.getAttribute("aria-label")).toBe("Cost breakdown")
-    expect(button.getAttribute("aria-haspopup")).toBe("dialog")
-    expect(button.getAttribute("aria-expanded")).toBe("false")
-    expect(button.className).toContain("pointer-coarse:h-11 pointer-coarse:w-11")
-    expect(button.querySelector("svg")!.getAttribute("class")).toContain("lucide-circle-dollar-sign")
-    await settle()
-    expect(requests).toEqual([])
-
-    await act(async () => void button.click())
-    await settle()
-    expect(requests).toEqual(["/api/tasks/tsk_1/usage"])
-    expect(button.getAttribute("aria-expanded")).toBe("true")
-    const dialog = document.querySelector('[role="dialog"]')!
-    expect(text(dialog)).toContain("Cost breakdown")
-    expect(text(dialog)).toContain("Example parent task")
-    expect(all("spend-total").map(text)).toEqual(["$1.55", "Unknown", "$1.55 +1 unknown"])
-
-    // A second click closes it.
-    await act(async () => void button.click())
-    expect(document.querySelector('[data-testid="spend-detail"]')).toBeNull()
-  })
-
   it("opens the Captain's breakdown from its project", async () => {
     answers[spendUrl(captain)] = captainSpend()
-    show(createElement(SpendButton, { scope: captain }))
-    await act(async () => void document.querySelector<HTMLButtonElement>('[data-testid="spend-button"]')!.click())
+    show(createElement(SpendSheet, { scope: captain, onClose: () => {} }))
     await settle()
     expect(requests).toEqual(["/api/projects/prj_a/captain/usage"])
     expect(text(document.querySelector('[role="dialog"]'))).toContain("Example project Captain")
@@ -230,8 +245,7 @@ describe("SpendButton", () => {
 
   it("says when the breakdown couldn't load", async () => {
     answers[spendUrl(task)] = "fail"
-    show(createElement(SpendButton, { scope: task }))
-    await act(async () => void document.querySelector<HTMLButtonElement>('[data-testid="spend-button"]')!.click())
+    show(createElement(SpendSheet, { scope: task, onClose: () => {} }))
     await settle()
     expect(text(document.querySelector('[role="dialog"]'))).toContain("Couldn't load the cost breakdown.")
   })
