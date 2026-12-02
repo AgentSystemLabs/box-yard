@@ -107,7 +107,7 @@ export function TaskSession({ id, onClose, backLabel, scrollKey }: { id: string;
             {/* On a phone the sidebar's ☰ leads every header, as in the task's own (TaskHeader). */}
             {!sidebarInline && <SidebarMenuButton />}
             <DismissButton kind="back" onClick={onClose} label={backLabel} className={cx(sidebarInline ? "-ml-2 pointer-coarse:-ml-3" : "-ml-1", inPanel && BACK_ON_SHEET)} />
-            <h2 className="min-w-0 flex-1 text-[15px] font-semibold text-zinc-50">Task conversation</h2>
+            <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-50">Task conversation</h2>
             {controls}
           </header>
           <div className={cx(CHAT_COLUMN, "py-3 text-sm text-zinc-400")}>
