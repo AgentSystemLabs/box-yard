@@ -165,14 +165,17 @@ describe("TaskHeader", () => {
     // The state never takes words in the header: its icon says it, by name to a screen reader.
     expect(document.querySelector('[data-testid="task-title"]')!.textContent).toBe(task().title)
     expect(icon().getAttribute("role")).toBe("img")
-    const pr = document.querySelector<HTMLButtonElement>('[data-pr-state="open"]')!
+    const pr = document.querySelector<HTMLAnchorElement>('[data-pr-state="open"]')!
     expect(pr.textContent).toContain("PR #76")
     // Folded, its word goes and its number stays: "#76".
     expect([...pr.querySelectorAll("span")].find((el) => el.textContent === "PR ")!.className).toBe(FOLDED)
     expect([...pr.querySelectorAll("span")].find((el) => el.textContent === "PR #76")!.className).not.toContain("sr-only")
-    // It opens the PR sheet (which has Open on GitHub), so it has no ↗.
-    expect(pr.getAttribute("aria-haspopup")).toBe("dialog")
-    expect(pr.querySelector("[data-external-mark]")).toBeNull()
+    // It goes straight to the PR on GitHub, in a new tab: its ↗ folds away with its word.
+    expect(pr.tagName).toBe("A")
+    expect(pr.getAttribute("href")).toBe(prUrl)
+    expect(pr.getAttribute("target")).toBe("_blank")
+    expect(pr.getAttribute("aria-haspopup")).toBeNull()
+    expect(pr.querySelector("[data-external-mark]")!.getAttribute("class")).toContain(FOLDED)
     const preview = document.querySelector<HTMLAnchorElement>('[data-testid="preview-chip"]')!
     expect([...preview.querySelectorAll("span")].find((el) => el.textContent === "Preview")!.className).toBe(FOLDED)
     const files = document.querySelector<HTMLButtonElement>('button[aria-label="2 files, 2 new"]')!
@@ -190,7 +193,7 @@ describe("TaskHeader", () => {
     expect(document.querySelector('[data-testid="agent-cli-chip"]')).toBeNull()
   })
 
-  it("shows the PR a task reviews after its own PR: a link to GitHub in its state's colour, never the PR sheet or Merge PR", () => {
+  it("shows the PR a task reviews after its own PR: a link to GitHub in its state's colour, never Merge PR", () => {
     const reviewed = "https://github.com/acme/box-yard/pull/90"
     render(task({ reviewPrUrl: reviewed, reviewPrState: "merged" }))
     const text = metaText()
@@ -206,9 +209,10 @@ describe("TaskHeader", () => {
     expect(chip.className).toContain("text-merged-fg")
     expect(chip.getAttribute("aria-label")).toBe("Reviewing PR #90, merged, on GitHub (opens in a new tab)")
     expect(chip.title).toContain("not its own")
-    // Only the task's own PR opens the PR sheet.
-    expect(document.querySelectorAll('[aria-haspopup="dialog"][data-pr-state]')).toHaveLength(1)
-    expect(document.querySelector<HTMLElement>('[aria-haspopup="dialog"][data-pr-state]')!.textContent).toContain("PR #76")
+    // Both go straight to GitHub; nothing in the header opens a PR dialog.
+    expect(document.querySelectorAll("[data-pr-state]")).toHaveLength(1)
+    expect(document.querySelector<HTMLElement>("[data-pr-state]")!.textContent).toContain("PR #76")
+    expect(document.querySelector('header [aria-haspopup="dialog"][data-pr-state]')).toBeNull()
 
     // A review task with no PR of its own: the reviewed PR alone, still no PR chip, no Merge PR.
     render(task({ prUrl: null, prState: null, reviewPrUrl: reviewed, reviewPrState: null }))
@@ -272,10 +276,17 @@ describe("TaskHeader", () => {
     expect(document.querySelector("header [data-merge-state]")).toBeNull()
     await act(async () => void document.querySelector<HTMLButtonElement>('button[aria-label="Task details and more actions"]')!.click())
     expect(document.querySelector('[data-merge-state="ready"]')!.textContent).toContain("Merge PR")
+    // What the PR sheet used to hold is in ⓘ too: the PR's link, then its checks, review and files (once GitHub answers).
+    const pr = document.querySelector<HTMLElement>('[role="dialog"] [data-testid="task-details-pr"]')!
+    expect(pr.querySelector("h3")!.textContent).toContain("Pull request")
+    expect(pr.querySelector("a[data-pr-state]")!.getAttribute("href")).toBe(prUrl)
+    expect(pr.querySelector('[role="status"]')).not.toBeNull()
+    // Merge PR stays with the other actions, above it.
+    expect(document.querySelector('[data-merge-state="ready"]')!.compareDocumentPosition(pr) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     render(task({ status: "idle", prState: "merged", prMergedAt: 1 }))
     expect(document.querySelector("[data-merge-state]")).toBeNull()
     expect(document.querySelector('[data-pr-state="merged"]')!.textContent).toContain("Merged #76")
-    // A merged PR is still an actionable chip (it opens the PR sheet), in the purple merged state.
+    // A merged PR is still a chip (a link to it on GitHub), in the purple merged state.
     expect(document.querySelector('[data-pr-state="merged"]')!.className).toContain("border-merged")
   })
 

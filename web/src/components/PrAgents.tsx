@@ -22,7 +22,7 @@ const ROW = "flex min-h-11 items-start gap-2.5 px-3 py-2.5 text-sm leading-5"
 
 /**
  * `onOpenTask` replaces the plain-click navigation, e.g. to close the dialog first; other clicks open a tab.
- * `currentTaskId`: the task this is shown in (its PR sheet). Its own row reads "This task" and links nowhere, and
+ * `currentTaskId`: the task this is shown in (its details, ⓘ). Its own row reads "This task" and links nowhere, and
  * when it is the only one there is nothing to list.
  */
 export function PrAgents({ prUrl, onOpenTask, currentTaskId, className }: { prUrl: string; onOpenTask?: (taskId: string) => void; currentTaskId?: string; className?: string }) {

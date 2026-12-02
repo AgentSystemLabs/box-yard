@@ -1,4 +1,4 @@
-// Browser check for the new-comments count on task rows, the task header's PR chip and the PR sheet.
+// Browser check for the new-comments count on task rows, the task header's PR chip and the PR section in ⓘ.
 // Build and start an isolated mock server on 4620–4629 (never the live yard), then:
 // PLAYWRIGHT_MODULE=/path/to/playwright-core/index.mjs CHROME_PATH=/path/to/chrome \
 //   node scripts/check-pr-comments.mjs http://localhost:4620 /tmp/example-pr-comments
@@ -129,10 +129,10 @@ try {
       await popup.close()
       assert.deepEqual(views, [five.prUrl], `${tag}: the click recorded the view`)
     }
-    // The task page: its header chip carries the count, and the PR sheet says it in words.
+    // The task page: its header chip carries the count, and the PR section in ⓘ says it in words.
     await row(five).locator("[data-open-task]").click()
     await page.waitForURL((url) => url.searchParams.get("session") === five.id)
-    const chip = page.locator('button[data-pr-state][aria-haspopup="dialog"]').first()
+    const chip = page.locator('header a[data-pr-state]').first()
     await chip.waitFor()
     const header = await chip.evaluate((el) => {
       const b = el.querySelector('[data-testid="pr-new-comments"]')
@@ -142,12 +142,12 @@ try {
     })
     assert.ok(header.visible && header.text === "5" && header.inside && header.page <= 0, `${tag}: header chip ${JSON.stringify(header)}`)
     await page.screenshot({ path: `${out}/task-${tag}.png` })
-    await chip.click()
+    await page.getByRole("button", { name: "Task details and more actions" }).click()
     const fact = page.locator('[data-testid="pr-comments"]')
     await fact.waitFor()
-    assert.match(await fact.innerText(), /5 new comments since you last opened this PR/, `${tag}: the PR sheet says the count`)
+    assert.match(await fact.innerText(), /5 new comments since you last opened this PR/, `${tag}: the PR section in ⓘ says the count`)
     const sheet = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-    assert.ok(sheet <= 0, `${tag}: the PR sheet doesn't widen the page`)
+    assert.ok(sheet <= 0, `${tag}: ⓘ doesn't widen the page`)
     await page.screenshot({ path: `${out}/sheet-${tag}.png` })
     results.push({ tag, geometry, header, rows: "passed", sheet: "passed" })
     console.log(`PASS ${tag}`)
