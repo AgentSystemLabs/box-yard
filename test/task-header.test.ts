@@ -150,9 +150,11 @@ describe("TaskHeader", () => {
       "Task details and more actions",
     ])
     expect(row.querySelector("h2")!.contains(controls[1]!)).toBe(true)
-    // The title is at most two lines, with the task's icon before it.
+    // The title is one line that truncates, at 14px, with the task's icon before it; the tooltip has it whole.
     const title = controls[1]!
-    expect(title.lastElementChild!.className).toContain("line-clamp-2")
+    expect(title.lastElementChild!.className).toContain("truncate")
+    expect(title.lastElementChild!.className).toContain("text-sm")
+    expect(title.lastElementChild!.className).not.toMatch(/line-clamp|wrap-anywhere/)
     expect(title.firstElementChild!.contains(icon())).toBe(true)
     expect(icon().dataset.status).toBe("working")
     expect(title.title).toContain("Generic hook system")
@@ -363,6 +365,22 @@ describe("TaskHeader", () => {
     render(task({ contextTokens: 810_000 }))
     expect(metaText()).not.toContain("81%")
     expect(metaText()).not.toContain("Compact")
+  })
+
+  it.each([false, true])("keeps a long title on one 14px line that truncates, its whole text in the tooltip (phone: %s)", (phone) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: !phone, media: query, addEventListener() {}, removeEventListener() {} }))
+    const long = "Header title stays on one line: truncate it and use a smaller font so more letters fit in the header"
+    renderInPanel(task({ title: long }))
+    const title = document.querySelector<HTMLButtonElement>('[data-testid="task-title"]')!
+    const text = title.lastElementChild!
+    expect(text.textContent).toBe(long)
+    expect(text.className).toContain("min-w-0")
+    expect(text.className).toContain("truncate")
+    expect(text.className).toContain("text-sm")
+    expect(text.className).not.toMatch(/line-clamp|wrap-anywhere|text-base|text-\[15px\]/)
+    // Still 44px tall to a finger, never taller for a long title.
+    expect(title.className).toMatch(/(^| )(pointer-coarse:)?min-h-11( |$)/)
+    expect(title.title.split("\n")[0]).toBe(long)
   })
 
   it.each([false, true])("confirms failed-task deletion directly from the header (phone: %s)", async (phone) => {
