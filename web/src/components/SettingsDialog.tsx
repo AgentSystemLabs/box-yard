@@ -952,7 +952,7 @@ export function SettingsDialog({
                     <Row
                       id={fid("acu")}
                       label="Cursor model"
-                      help="The model tasks on Cursor run on, unless the task or its project's Routing YAML entry picks one Cursor has." more="Auto lets Cursor pick per request. Cursor's ids carry the effort, so there's no separate Effort here, and Cursor compacts its context on its own."
+                      help="The model tasks on Cursor run on, unless the task or its project's Routing YAML entry picks one Cursor has." more="Auto lets Cursor pick per request. Latest Sol and the other family rows (sol:latest) stay saved and resolve to the newest matching id when a turn starts. Cursor's ids carry the effort, so there's no separate Effort here, and Cursor compacts its context on its own."
                       {...row("agentCursorModel")}
                     >
                       <CursorModelSelect id={fid("acu")} value={s.agentCursorModel} onChange={(v) => set("agentCursorModel", v)} testId="agent-cursor-model" />
@@ -989,7 +989,7 @@ export function SettingsDialog({
                       />
                     </Row>
                   )}
-                  <Row id={fid("acm")} label="Codex default model" help="Used for Codex tasks without a model override, even when your default agent is another harness." {...row("agentCodexModel")}>
+                  <Row id={fid("acm")} label="Codex default model" help="Used for Codex tasks without a model override, even when your default agent is another harness. Latest is stored as latest and resolves to GPT-6.2 Sol when a turn starts. A saved id stays pinned." {...row("agentCodexModel")}>
                     <CodexModelSelect id={fid("acm")} value={s.agentCodexModel} onChange={(v) => set("agentCodexModel", v)} testId="agent-codex-model" />
                   </Row>
                   <Row id={fid("ace")} label="Codex default effort" help={'Used when you ask to “use Codex” or “use Sol” without picking an effort. A task pin or project routing rule can override it.'} {...row("agentCodexEffort")}>

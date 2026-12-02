@@ -216,6 +216,7 @@ describe("Settings › Coordinator", () => {
     expect(model.tagName).toBe("SELECT")
     expect([...model.options].map((o) => o.value)).toEqual(["", ...CODEX_MODEL_SUGGESTIONS])
     expect(document.body.textContent).not.toContain("The Claude model the Coordinator chat runs on. Its quick questions use it too, unless Quick questions in Shared settings picks one.")
+    expect(document.body.textContent).toContain("Latest always launches GPT-6.2 Sol")
     await choose(model, "gpt-6.1-sol")
 
     await saveSettings()
@@ -242,7 +243,7 @@ describe("Settings › Coordinator", () => {
     await settle()
     for (const id of ["orchestrator-codex-model", "captain-codex-model"]) {
       const model = $<HTMLSelectElement>(id)!
-      expect([...model.options].map((o) => o.value)).toEqual(["", "gpt-6.2-sol", "gpt-6.2-astra"])
+      expect([...model.options].map((o) => o.value)).toEqual(["", "latest", "gpt-6.2-sol", "gpt-6.2-astra"])
       expect(model.options[0]!.textContent).toContain("Codex CLI default (GPT-6.2 Sol)")
     }
     expect(sent("GET", "/api/codex/models")).toHaveLength(1)
@@ -259,8 +260,8 @@ describe("Settings › Tasks and sub-tasks", () => {
     const model = $<HTMLSelectElement>("agent-codex-model")!
     expect(model.tagName).toBe("SELECT")
     expect(model.value).toBe("gpt-6.1-sol")
-    // Independent expected snapshot: installed codex-cli 0.159.2, 2026-11-03.
-    expect([...model.options].map((o) => o.value)).toEqual(["", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"])
+    // Independent expected snapshot: codex-cli 0.171.0 models cache, fetched 2026-11-23. `latest` stays the stored string.
+    expect([...model.options].map((o) => o.value)).toEqual(["", "latest", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"])
     expect($<HTMLSelectElement>("agent-effort")!.value).toBe("xhigh")
     await choose(model, "gpt-6-luna")
     await choose($<HTMLSelectElement>("agent-effort")!, "low")
@@ -286,7 +287,7 @@ describe("Settings › Tasks and sub-tasks", () => {
     expect($<HTMLSelectElement>("agent-cli")!.value).toBe("claude")
     expect(document.body.textContent).toContain("Codex default effort")
     const model = $<HTMLSelectElement>("agent-codex-model")!
-    expect([...model.options].map((o) => o.value)).toEqual(["", "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra"])
+    expect([...model.options].map((o) => o.value)).toEqual(["", "gpt-6.1-sol", "latest", "gpt-6.2-sol", "gpt-6.2-astra"])
     await choose(model, "gpt-6.2-astra")
     const effort = $<HTMLSelectElement>("agent-codex-effort")!
     expect([...effort.options].map((o) => o.value)).toEqual(["orchestrator", "xhigh", "high", "max"])
@@ -294,6 +295,23 @@ describe("Settings › Tasks and sub-tasks", () => {
     await choose(effort, "max")
     await saveSettings()
     expect(sent("PUT", "/api/agent-settings")[0]).toMatchObject({ agentCli: "claude", agentCodexModel: "gpt-6.2-astra", agentCodexEffort: "max" })
+  })
+
+  it("keeps a saved latest on top of the live models, unflagged, with the efforts of the model it launches", async () => {
+    codexCatalog = liveCatalog
+    qc.setQueryData(keys.agentSettings, info({ agentCodexModel: "latest" }))
+    settings("agents")
+    await settle()
+    const model = $<HTMLSelectElement>("agent-codex-model")!
+    expect(model.value).toBe("latest")
+    expect([...model.options].map((o) => o.value)).toEqual(["", "latest", "gpt-6.2-sol", "gpt-6.2-astra"])
+    expect(model.getAttribute("aria-describedby")).toBe(`${model.id}-help`)
+    expect([...model.options].map((o) => o.textContent).join(" ")).not.toContain("saved, unverified")
+    expect(document.body.textContent).not.toContain("outside the verified Codex catalog")
+    expect(document.body.textContent).toContain("Codex recommends Low effort for this model.")
+    // The saved xhigh is checked against what Latest launches: the live gpt-6.2-sol offers low, high and ultra.
+    expect([...$<HTMLSelectElement>("agent-codex-effort")!.options].map((o) => o.value)).toEqual(["orchestrator", "xhigh", "low", "high", "ultra"])
+    expect(document.body.textContent).toContain("Latest (GPT-6.2 Sol) does not support xhigh.")
   })
 
   it("discards unsaved harness changes when the dialog is reopened", async () => {
@@ -493,7 +511,7 @@ describe("New task › Agent", () => {
     await settle()
     const model = $<HTMLSelectElement>("new-task-model")!
     const effort = $<HTMLSelectElement>("new-task-effort")!
-    expect([...model.options].map((o) => o.value)).toEqual(["", "gpt-6.2-sol", "gpt-6.2-astra"])
+    expect([...model.options].map((o) => o.value)).toEqual(["", "latest", "gpt-6.2-sol", "gpt-6.2-astra"])
     expect(effort.options[0]!.textContent).toBe("Default (Ultra)")
     expect([...effort.options].map((o) => o.value)).toEqual(["", "low", "high", "ultra"])
   })

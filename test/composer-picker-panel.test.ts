@@ -200,7 +200,7 @@ describe("Composer button picker panels", () => {
       models: [{ id: "gpt-6.2-astra", label: "GPT-6.2 Astra", efforts: ["max"], defaultEffort: "max" }], source: "cli",
     }))
     await tap(row("codex"))
-    expect(choices()).toEqual(["codex", "codex:gpt-6.2-astra", "codex:gpt-6.1-terra"])
+    expect(choices()).toEqual(["codex", "codex:latest", "codex:gpt-6.2-astra", "codex:gpt-6.1-terra"])
     await tap(row("codex:gpt-6.2-astra"))
     expect(choices()).toEqual(["codex:gpt-6.2-astra", "codex:gpt-6.2-astra:max"])
   })
@@ -267,7 +267,7 @@ describe("Composer button picker panels", () => {
     key("Enter")
     expect(input().value).toBe("!cursor:")
     key("Escape")
-    expect(choices()).toEqual(["cursor", "cursor:auto", "cursor:gpt-6.1-sol-high"])
+    expect(choices()).toEqual(["cursor", "cursor:sol%3alatest", "cursor:auto", "cursor:gpt-6.1-sol-high"])
     expect(input().value).toBe("!cursor:")
     key("Backspace")
     expect(choices()).toEqual(["claude", "codex", "cursor"])
@@ -327,9 +327,9 @@ describe("Composer button picker panels", () => {
     await find("fable")
     expect(choices()).toEqual([])
     await find("sol ultra")
-    expect(active()).toBe("codex:gpt-6.1-sol:ultra")
+    expect(active()).toBe("codex:latest:ultra")
     key("Enter")
-    expect(input().value).toBe("!codex:gpt-6.1-sol:ultra ")
+    expect(input().value).toBe("!codex:latest:ultra ")
   })
 
   it("the pointer moves the same highlight the keys do, so Enter picks the row under it", async () => {

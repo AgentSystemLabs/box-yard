@@ -49,6 +49,9 @@ describe("Codex model discovery", () => {
     expect(codexModel("sol", "gpt-6.1-sol", models)).toBe("gpt-6.10-sol")
     expect(codexModel("gpt-6.1-sol", "gpt-6.2-astra", models)).toBe("gpt-6.1-sol")
     expect(codexModel("sol", "", live.slice(1))).toBeNull()
+    // A stored latest is Box Yard's constant, not the newest Sol in the list.
+    expect(codexModel("latest", "gpt-6.1-sol", models)).toBe("gpt-6.2-sol")
+    expect(codexModel(null, "latest", live.slice(1))).toBe("gpt-6.2-sol")
   })
 
   it("validates sent harness picks against the live IDs and efforts, plus the saved model", async () => {
@@ -60,6 +63,7 @@ describe("Codex model discovery", () => {
     await expect(resolve("codex")).resolves.toMatchObject({ value: "codex", token: "codex" })
     await expect(resolve("codex:gpt-6.2-astra:max")).resolves.toMatchObject({ model: "gpt-6.2-astra", effort: "max" })
     await expect(resolve("codex:gpt-pinned")).resolves.toMatchObject({ model: "gpt-pinned" })
+    await expect(resolve("codex:latest:max")).resolves.toMatchObject({ model: "latest", effort: "max" })
     await expect(resolve("codex:gpt-6.2-astra:ultra")).rejects.toThrow("isn't a model and effort")
     await expect(resolve("codex:gpt-6-luna")).rejects.toThrow("isn't a model and effort")
   })

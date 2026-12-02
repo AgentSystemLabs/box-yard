@@ -5,7 +5,7 @@ import { useState, type InputHTMLAttributes, type ReactNode } from "react"
 import { AlertTriangle } from "lucide-react"
 import { EFFORTS } from "../../../shared/types"
 import { EFFORT_LABEL, MODEL_GROUP_LABEL, checkEffort, findModel, type ClaudeModel, type ModelGroup } from "../../../shared/models"
-import { CODEX_MODELS, CODEX_EFFORTS, isOpenAiModel, type AgentCli } from "../../../shared/agentCli"
+import { CODEX_MODELS, CODEX_EFFORTS, codexPickerModels, isOpenAiModel, type AgentCli } from "../../../shared/agentCli"
 import { useCodexModels, useModels } from "../lib/queries"
 import { LineIcon, Select, cx, inputClass } from "./ui"
 
@@ -128,7 +128,7 @@ export function EffortPicker({
   const models = useModels()
   const codex = (cli ?? (isOpenAiModel(model) ? "codex" : "claude")) === "codex"
   const catalog = useCodexModels(codex).data
-  const m = codex ? (catalog?.models ?? CODEX_MODELS).find((m) => model ? m.id === model : m.isDefault) : findModel(models, model)
+  const m = codex ? codexPickerModels(catalog?.models ?? CODEX_MODELS).find((m) => model ? m.id === model : m.isDefault) : findModel(models, model)
   const level = effective ?? value
   const supported = (effort: string) => !m || (m.efforts as readonly string[]).includes(effort)
   const check = codex
