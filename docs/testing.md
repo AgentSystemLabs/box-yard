@@ -2,6 +2,10 @@
 
 Iterate with `npm run test:related`, which selects changes against the merge base with `origin/main`, including staged, unstaged and untracked files. Use `npm run test:related -- --base <ref>` for another base. For shared setup/configuration changes, run specific affected files with `npx vitest run <files>` instead of selecting the whole suite.
 
+How `test:related` selects (`scripts/test-related.ts`): Vitest's static import walk first, then it narrows what reached a change only through a composition root (`COMPOSITION_ROOTS`: `server/app.ts`, which `createBoxYard` tests import, and `web/src/App.tsx`). Such a whole-app test runs when it also imports the changed module some other way, when its file name is about the changed module (`test/captain-wake.e2e.test.ts` for `server/captains.ts`), or, for a change to `server/app.ts` itself, when it calls a route whose lines changed (a change outside routes and imports runs them all). The output lists the whole-app tests it kept and why, and how many it left out. `--deep` runs Vitest's full selection; `--list` prints the selection without running it.
+
+Keep the graph honest so this stays small: a module that only needs an error class or a helper imports it from its own small module (`server/errors.ts`, `server/rowUtil.ts`, `server/repoUrl.ts`), not from `server/store.ts`, and `test/setup.ts` imports nothing from the app (Vitest reruns everything when a setup file's imports change).
+
 Commit before the final merge gate and hold HEAD stable. The gate is:
 
 ```sh
