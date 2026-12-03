@@ -8,7 +8,7 @@ import type { Runner } from "../shared/runner.js"
 import { GPU_PROVIDERS, type GpuProvider } from "../shared/gpu.js"
 import { AGENT_CLI_LABEL, AGENT_CLIS, type AgentCli } from "../shared/agentCli.js"
 import { withOwner } from "../shared/owner.js"
-import { BadRequestError } from "./store.js"
+import { BadRequestError } from "./errors.js"
 import { harnessModelTargets, type HarnessPickSources } from "../shared/harnessPicks.js"
 
 export interface RunTargetDeps {

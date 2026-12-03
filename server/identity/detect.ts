@@ -3,7 +3,8 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { agentEnv } from "../providers/local.js"
-import { BadRequestError, githubSlug } from "../store.js"
+import { BadRequestError } from "../errors.js"
+import { githubSlug } from "../repoUrl.js"
 import {
   DEFAULT_IDENTITY_ID,
   GITHUB_OWNER_RE,

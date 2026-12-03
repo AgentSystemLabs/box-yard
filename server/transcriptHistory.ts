@@ -1,6 +1,8 @@
 import type { Router } from "express"
 import type { DB } from "./db.js"
-import { BadRequestError, json, type Store } from "./store.js"
+import type { Store } from "./store.js"
+import { BadRequestError } from "./errors.js"
+import { json } from "./rowUtil.js"
 import { HISTORY_PAGE_SIZE, type HistoryDay, type HistoryPage, type TranscriptMessage } from "../shared/transcriptHistory.js"
 
 export type HistoryScope = { kind: "chat" } | { kind: "captain" | "task"; id: string }

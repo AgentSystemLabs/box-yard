@@ -11,7 +11,7 @@ import {
 import { checkResourceAllowed, resourceUrlFromServerUrl } from "@modelcontextprotocol/sdk/shared/auth-utils.js"
 import type { AuthorizationServerMetadata, OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js"
 import { OAUTH_CALLBACK_PATH, type Connector, type ConnectorSignIn } from "../../shared/connectors.js"
-import { BadRequestError } from "../store.js"
+import { BadRequestError } from "../errors.js"
 import { checkServerUrl, isLoopbackHost, type Connectors, type OAuthState } from "./connectors.js"
 
 /** How long a started sign-in waits for its callback. */

@@ -1,4 +1,5 @@
-import { BadRequestError, ConflictError, type Store } from "../store.js"
+import type { Store } from "../store.js"
+import { BadRequestError, ConflictError } from "../errors.js"
 import { errorMessage } from "../util/retry.js"
 import { ownGithubToken } from "../turnCredentials.js"
 import type { Runner } from "../../shared/runner.js"

@@ -1,6 +1,6 @@
 import type { Runner } from "../shared/runner.js"
 import type { GpuProvider } from "../shared/gpu.js"
-import { BadRequestError } from "./store.js"
+import { BadRequestError } from "./errors.js"
 import type { Store, TaskRow } from "./store.js"
 import { providerOf, type BoxProvider } from "./providers/types.js"
 

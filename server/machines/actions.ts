@@ -1,6 +1,6 @@
 // What Settings › Machines (REST) and the machine MCP tools do to Cody's SSH machines: the MachineService change, and
 // what follows for tasks (their folders are let go before a machine goes, and the box history records it).
-import { ConflictError } from "../store.js"
+import { ConflictError } from "../errors.js"
 import type { TaskManager } from "../tasks.js"
 import type { BoxActor } from "../../shared/boxHistory.js"
 import { machineBoxId, type MachineSettings, type MachineStatus, type MachinesStatus } from "../../shared/machines.js"

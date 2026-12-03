@@ -1,4 +1,5 @@
-import { githubSlug, type Store, type TaskRow } from "./store.js"
+import type { Store, TaskRow } from "./store.js"
+import { githubSlug } from "./repoUrl.js"
 import type { PrState, PushState, TaskStatus } from "../shared/types.js"
 import { errorMessage } from "./util/retry.js"
 import { samePr } from "../shared/reviewPr.js"

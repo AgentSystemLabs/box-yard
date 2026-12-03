@@ -1,6 +1,7 @@
 import os from "node:os"
 import type { CredentialStore } from "../credentials.js"
-import { BadRequestError, type Store } from "../store.js"
+import type { Store } from "../store.js"
+import { BadRequestError } from "../errors.js"
 import type { DockerBoxProvider, DockerRunner } from "../tasks.js"
 import { DockerProvider } from "../providers/docker.js"
 import { FolderDockerProvider } from "../providers/dockerFolders.js"

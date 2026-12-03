@@ -1,5 +1,6 @@
 import type { Hub } from "./hub.js"
-import { BadRequestError, ConflictError, NotFoundError, type Store } from "./store.js"
+import type { Store } from "./store.js"
+import { BadRequestError, ConflictError, NotFoundError } from "./errors.js"
 import { noteBudgetOf } from "./settings.js"
 import { MAX_NOTE_CHARS, MAX_REASON_CHARS, budgetLine, budgetNotes, pruneAdvice, type NoteBudgetReport } from "../shared/notes.js"
 import { withOwner } from "../shared/owner.js"

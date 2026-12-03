@@ -1,6 +1,7 @@
 import { z } from "zod"
 import type { Config } from "./config.js"
-import { BadRequestError, type Store } from "./store.js"
+import type { Store } from "./store.js"
+import { BadRequestError } from "./errors.js"
 import {
   AUTOCOMPACT_MAX_TOKENS,
   AUTOCOMPACT_MIN_TOKENS,

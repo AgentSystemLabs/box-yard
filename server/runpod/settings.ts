@@ -1,5 +1,6 @@
 import { z } from "zod"
-import { BadRequestError, type Store } from "../store.js"
+import type { Store } from "../store.js"
+import { BadRequestError } from "../errors.js"
 import { DEFAULT_RUNPOD_SETTINGS, RUNPOD_MACHINE_LIMITS, type RunPodSettings } from "../../shared/runpod.js"
 
 /** Settings › RunPod GPU, in a kv entry of its own (no secrets: the API key is a credential). */

@@ -83,8 +83,15 @@ import type {
   UsageTaskTotal,
   UsageWindow,
 } from "../shared/types.js"
+import { BadRequestError, ConflictError, NotFoundError } from "./errors.js"
+import { json, newId } from "./rowUtil.js"
+import { githubSlug, normalizeRepo } from "./repoUrl.js"
 
-export const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 12)}`
+// Re-exported for older imports; new code imports these from their own small modules, which keeps a module that only
+// needs an error class or a repo helper off store.ts's import graph (and its tests off every Store change).
+export { BadRequestError, ConflictError, NotFoundError, queuedChatError } from "./errors.js"
+export { json, newId } from "./rowUtil.js"
+export { cloneUrl, githubSlug, normalizeRepo } from "./repoUrl.js"
 
 interface SideThreadRow {
   id: string
@@ -124,16 +131,6 @@ function sideThreadFrom(r: SideThreadRow): SideThread {
     resolvedAt: r.resolved_at,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
-  }
-}
-
-/** Parse JSON text, or return the fallback when it's empty or invalid. */
-export const json = <T>(text: string | null | undefined, fallback: T): T => {
-  if (!text) return fallback
-  try {
-    return JSON.parse(text) as T
-  } catch {
-    return fallback
   }
 }
 
@@ -4772,53 +4769,6 @@ function budgetStatus(budget: BudgetSettings, today: number, month: number, rais
   const daily = state(today, budget.dailyUsd > 0 ? budget.dailyUsd + raisedToday : 0)
   const monthly = state(month, budget.monthlyUsd)
   return { daily, monthly, blocked: daily.exceeded || monthly.exceeded }
-}
-
-export class NotFoundError extends Error {
-  status = 404
-}
-
-export class BadRequestError extends Error {
-  status = 400
-}
-
-/** The request is fine but the thing is busy or in the way right now (e.g. agents running on a box). */
-export class ConflictError extends Error {
-  status = 409
-}
-
-/** The error for a refused change to a queued chat message (see Store.editQueuedChat). */
-export function queuedChatError(reason: "delivered" | "deleted" | "missing", who: string): Error {
-  if (reason === "missing") return new NotFoundError("No such message.")
-  if (reason === "deleted") return new ConflictError("That message was deleted.")
-  return new ConflictError(`That message was already delivered to ${who}, so it can't be changed.`)
-}
-
-/** Accept `owner/name`, `github.com/owner/name`, or a full URL. Returns null for empty. */
-export function normalizeRepo(repo: string | null | undefined): string | null {
-  if (!repo) return null
-  let r = repo.trim()
-  if (!r) return null
-  r = r.replace(/\.git$/, "").replace(/\/+$/, "")
-  const gh = r.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s]+)\/([^/\s]+)$/i)
-  if (gh) return `${gh[1]}/${gh[2]}`
-  if (/^[\w.-]+\/[\w.-]+$/.test(r)) return r
-  if (/^(https?:\/\/|git@)/.test(r)) return r
-  throw new BadRequestError(`Can't read repo "${repo}". Use owner/name or a git URL.`)
-}
-
-/** A clone URL for a normalized repo. Tokens are never put in the URL. */
-export function cloneUrl(repo: string): string {
-  if (/^[\w.-]+\/[\w.-]+$/.test(repo)) return `https://github.com/${repo}.git`
-  return repo
-}
-
-/** owner/name for GitHub repos, else null. */
-export function githubSlug(repo: string | null): string | null {
-  if (!repo) return null
-  if (/^[\w.-]+\/[\w.-]+$/.test(repo)) return repo
-  const m = repo.match(/github\.com[/:]([^/\s]+)\/([^/\s]+?)(?:\.git)?$/i)
-  return m ? `${m[1]}/${m[2]}` : null
 }
 
 interface TurnTimingRow {

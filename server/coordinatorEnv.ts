@@ -4,7 +4,8 @@
 // are. They're saved in a kv entry of their own, as Settings › Credentials' are, so nothing that returns settings can
 // include them, and read on every run, so a saved change applies from the next one without a restart.
 import { z } from "zod"
-import { BadRequestError, type Store } from "./store.js"
+import type { Store } from "./store.js"
+import { BadRequestError } from "./errors.js"
 import { CLAUDE_CREDENTIAL_VARS } from "../shared/identities.js"
 import type { CoordinatorEnvInfo } from "../shared/types.js"
 

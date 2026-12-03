@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
-import { BadRequestError, githubSlug, NotFoundError } from "./store.js"
+import { BadRequestError, NotFoundError } from "./errors.js"
+import { githubSlug } from "./repoUrl.js"
 import type { GithubReference, GithubReferenceAnswer } from "../shared/githubReferences.js"
 
 export const GITHUB_REFERENCES_FRESH_MS = 30_000

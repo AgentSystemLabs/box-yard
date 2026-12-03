@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { openDb, migrate, MIGRATIONS } from "../server/db.js"
-import { Store, normalizeRepo, githubSlug, cloneUrl } from "../server/store.js"
+import { Store } from "../server/store.js"
+import { normalizeRepo, githubSlug, cloneUrl } from "../server/repoUrl.js"
 import { tmpDir } from "./helpers.js"
 
 const store = () => new Store(openDb(tmpDir()))

@@ -1,5 +1,6 @@
 import { withOwner } from "../shared/owner.js"
-import { BadRequestError, type Store } from "./store.js"
+import type { Store } from "./store.js"
+import { BadRequestError } from "./errors.js"
 
 export type DirectMessageTarget = { taskId: string } | { projectId: string }
 

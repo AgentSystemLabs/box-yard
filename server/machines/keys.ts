@@ -7,7 +7,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fingerprintOfPublicKey, normalizePublicKey } from "../identity/sshKeys.js"
-import { BadRequestError } from "../store.js"
+import { BadRequestError } from "../errors.js"
 import { KEY_REF_HELP, parseKeyRef, type MachineKeyRef } from "../../shared/machines.js"
 import type { SshAuth } from "./ssh.js"
 

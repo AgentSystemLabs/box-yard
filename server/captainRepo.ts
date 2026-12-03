@@ -18,7 +18,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { agentEnv } from "./providers/local.js"
 import { redactValues } from "./redact.js"
-import { cloneUrl } from "./store.js"
+import { cloneUrl } from "./repoUrl.js"
 import type { Project } from "../shared/types.js"
 
 /** The clone's folder in the Captain's own folder. */

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest"
 import Database from "better-sqlite3"
 import path from "node:path"
 import { MIGRATIONS, migrate, openDb } from "../server/db.js"
-import { BadRequestError, NotFoundError, Store } from "../server/store.js"
+import { Store } from "../server/store.js"
+import { BadRequestError, NotFoundError } from "../server/errors.js"
 import { tmpDir } from "./helpers.js"
 
 // The owner's order for the sidebar's task lists (Store.orderTasks): a project's tasks, or one task's sub-tasks. It

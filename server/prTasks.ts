@@ -1,6 +1,7 @@
 import type { MergeRequest, PushState } from "../shared/types.js"
 import { PR_TASK_ROLES, prKey, type PrTask, type PrTaskRole, type PrTasksAnswer } from "../shared/prTasks.js"
-import { githubSlug, type Store } from "./store.js"
+import type { Store } from "./store.js"
+import { githubSlug } from "./repoUrl.js"
 
 /**
  * Which tasks worked on a pull request, from what Box Yard already records (no GitHub call):

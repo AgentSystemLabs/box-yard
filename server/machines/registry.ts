@@ -1,7 +1,9 @@
 // Cody's SSH machines (shared/machines.ts): the `machines` table and Settings › Machines (kv "machines"). Only
 // references to keys are kept (MachineKeys checks them); a machine's last connection test is kept with it.
 import type { DB } from "../db.js"
-import { BadRequestError, ConflictError, NotFoundError, newId, type Store } from "../store.js"
+import type { Store } from "../store.js"
+import { BadRequestError, ConflictError, NotFoundError } from "../errors.js"
+import { newId } from "../rowUtil.js"
 import {
   DEFAULT_MACHINE_DIR,
   DEFAULT_MACHINE_SETTINGS,

@@ -1,6 +1,6 @@
 import path from "node:path"
 import type { Store } from "../store.js"
-import { BadRequestError, NotFoundError } from "../store.js"
+import { BadRequestError, NotFoundError } from "../errors.js"
 import type { CredentialStore } from "../credentials.js"
 import { RunPodProvider, catalogPrice, shortGpu } from "../providers/runpod.js"
 import type { GpuRunner } from "../tasks.js"

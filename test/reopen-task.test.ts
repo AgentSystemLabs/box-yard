@@ -7,7 +7,7 @@ import { createBoxYard, type BoxYard } from "../server/app.js"
 import { buildMcpServer, type McpCaller } from "../server/mcp.js"
 import { ORCHESTRATOR_PROMPT, captainPrompt } from "../server/prompts.js"
 import { Uploads, uploadsDir } from "../server/uploads.js"
-import { ConflictError } from "../server/store.js"
+import { ConflictError } from "../server/errors.js"
 import type { Task, TaskStatus } from "../shared/types.js"
 import { testConfig } from "./helpers.js"
 

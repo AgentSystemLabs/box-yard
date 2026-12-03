@@ -1,5 +1,6 @@
 import { z } from "zod"
-import { BadRequestError, type Store } from "../store.js"
+import type { Store } from "../store.js"
+import { BadRequestError } from "../errors.js"
 import { DEFAULT_DOCKER_SETTINGS, DOCKER_LIMITS, type DockerSettings } from "../../shared/docker.js"
 
 /** Settings › Docker, in a kv entry of its own (no secrets: containers get the credentials Settings › Credentials has). */

@@ -3,7 +3,7 @@ import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { mimeFor, safeFilename } from "./artifacts.js"
 import { imageSize, imageSizeOf } from "./imageSize.js"
-import { BadRequestError } from "./store.js"
+import { BadRequestError } from "./errors.js"
 import type { Attachment } from "../shared/types.js"
 
 export const uploadsDir = (dataDir: string) => path.join(dataDir, "uploads")

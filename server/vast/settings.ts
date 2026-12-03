@@ -1,5 +1,6 @@
 import { z } from "zod"
-import { BadRequestError, type Store } from "../store.js"
+import type { Store } from "../store.js"
+import { BadRequestError } from "../errors.js"
 import { DEFAULT_VAST_SETTINGS, VAST_MACHINE_LIMITS, type VastSettings } from "../../shared/vast.js"
 
 /** Settings › Vast.ai GPU, in a kv entry of its own (no secrets: the API key is a credential). */

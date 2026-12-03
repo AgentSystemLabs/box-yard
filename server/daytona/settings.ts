@@ -1,5 +1,6 @@
 import { z } from "zod"
-import { BadRequestError, type Store } from "../store.js"
+import type { Store } from "../store.js"
+import { BadRequestError } from "../errors.js"
 import { DAYTONA_CPU, DAYTONA_LIMITS, DEFAULT_DAYTONA_SETTINGS, type DaytonaSettings } from "../../shared/daytona.js"
 
 /** Settings › Daytona, in a kv entry of its own (no secrets: the API key is a credential). */

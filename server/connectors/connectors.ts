@@ -1,6 +1,7 @@
 import { z } from "zod"
 import type { DB } from "../db.js"
-import { BadRequestError, ConflictError, NotFoundError, newId } from "../store.js"
+import { BadRequestError, ConflictError, NotFoundError } from "../errors.js"
+import { newId } from "../rowUtil.js"
 import { RUNNERS, type Runner } from "../../shared/runner.js"
 import { runsBuiltin } from "../../shared/connectorPresets.js"
 import {

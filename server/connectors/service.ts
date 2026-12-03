@@ -1,7 +1,7 @@
 import type { Connector } from "../../shared/connectors.js"
 import type { DB } from "../db.js"
 import type { SecretBox } from "../identity/secretBox.js"
-import { BadRequestError } from "../store.js"
+import { BadRequestError } from "../errors.js"
 import { Connectors, type SessionRef } from "./connectors.js"
 import { ConnectorSignIns } from "./oauth.js"
 import { builtinCommand, builtinWhyNot } from "./builtin.js"
