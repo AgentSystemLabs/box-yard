@@ -49,7 +49,7 @@ All 43 pre-existing documentation files are listed below, including instructions
 | [docs/perf/server-event-loop.md](../docs/perf/server-event-loop.md) | Compared with server/db.ts statement cache and linked benchmark scripts; historical profile retained, not remeasured. |
 | [docs/runpod.md](../docs/runpod.md) | Compared with REST v2 client, shared defaults, watchdog and smoke script; clarified termination, snapshot prices and paid-check approval. |
 | [docs/task-continuation.md](../docs/task-continuation.md) | Compared with TaskManager.continue, handoff/restore code and existing continuation tests; no changes. |
-| [docs/testing.md](../docs/testing.md) | Compared with package scripts, Vitest config, testTiers, testLock and scheduler schemas; preserved gate, clarified daily schedule example and timezone. |
+| docs/testing.md (since removed, with the test suite) | Compared with package scripts, Vitest config, testTiers, testLock and scheduler schemas; preserved gate, clarified daily schedule example and timezone. |
 | [docs/vast.md](../docs/vast.md) | Compared with API/provider/shared defaults and smoke script; marked offer prices and scoped provisioning as unverified without approved live checks. |
 | [licenses/lucide.txt](../licenses/lucide.txt) | Bundled notice version matches installed lucide-react 1.61.0; licence text preserved. |
 | [web/src/fonts/OFL-Sora.txt](../web/src/fonts/OFL-Sora.txt) | Bundled Sora font licence; attribution/text preserved. |

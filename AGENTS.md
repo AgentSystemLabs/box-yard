@@ -2,10 +2,8 @@
 
 - When doing work, please commit the work along the way in small chunk size commits with descriptive messages.
 - When creating or updating a pull request, always use the `.claude/skills/pr-description` skill to draft the PR title/body so every PR uses the same review format.
-- While iterating, run only affected tests: `npm run test:related` selects from the diff against the merge base with `origin/main` (including staged, unstaged and untracked files). Use `npm run test:related -- --base <ref>` for another base, or `npx vitest run <affected files>` when shared setup/config changes would select the entire suite.
-- Commit before the final merge gate and keep HEAD stable: `npm run typecheck`, `npm run build`, and `npm run test:fast`. Fix failures with focused runs, then repeat the gate only if changes or unresolved failures require it. Never re-run main for a baseline or subtract its failures: green means all required checks passed.
-- The Captain owns one local daily full-suite schedule (typecheck + build + `npm test`); full and slow runs are not merge gates. `npm run test:slow` selects integration coverage, while `npm run test:full` (or `npm test`) runs everything. Full, fast and slow commands all wait for the same machine-wide `~/.boxyard/locks/vitest-full` lock. Never message other tasks or the Captain about suite slots or suite completion. Focused runs use `npx vitest run <files>` and do not take the lock.
-- `scripts/testTiers.ts` is the single slow inventory. New tests default fast; list end-to-end, real browser, Git/archive and full-server fixtures as slow regardless of duration, and other files over about 20 seconds. `npm run test:tiers` checks real Vitest discovery for coverage, overlap and stale entries. See `docs/testing.md` for timing and daily full-suite setup.
+- **No tests in the repo.** Never commit a test file or open a PR with one. You may write a test only to verify your change while you work: run it with `npx vitest run <file>` (UI tests start with `// @vitest-environment happy-dom`), then delete it before you commit or open the PR. `git status` must show no test file when you commit.
+- The merge gate, on a committed, stable HEAD: `npm run typecheck` and `npm run build`. Check a UI change in the running app (headless Chrome screenshots for the PR) rather than with a committed test.
 
 ## Code conventions
 
