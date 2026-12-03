@@ -14,6 +14,7 @@ import { MESSAGE_BLOCK, MessageActions } from "./MessageActions"
 import { AttachmentList } from "./Attachments"
 import { AppLink, LineIcon, Markdown, TAP_AREA, TimeAgo, cx } from "./ui"
 import { useForwardToCaptain, useStopTask } from "../lib/queries"
+import type { SpendScope } from "./SpendBreakdown"
 import { looksLikeTaskManagement, suggestsCaptain } from "../lib/captainForward"
 import { useComposerFocus } from "../lib/chatSwitch"
 import { inMenu, labelFrom, onRow } from "../lib/composerRow"
@@ -91,6 +92,12 @@ export const TaskComposer = memo(function TaskComposer({
   const { mutate: stopTask } = useStopTask()
   const stop = useMemo(() => (running && !asking ? { label: "Stop the agent's turn", onStop: () => stopTask(task.id) } : null), [running, asking, stopTask, task.id])
   const showCaptain = !asking
+  // The task's running cost on the row (SessionCost.tsx), the same query as ⓘ's Cost breakdown: its version is what the
+  // task's spend says, which moves as each run is recorded.
+  const cost = useMemo<SpendScope>(
+    () => ({ kind: "task", id: task.id, title: task.title, version: `${task.claudeCostUsd}:${task.claudeTokens}`, costUsd: task.claudeCostUsd }),
+    [task.id, task.title, task.claudeCostUsd, task.claudeTokens],
+  )
   const queues = running && !asking && !toCaptain
   // The chips give way when the row is too narrow for them (lib/composerRow.ts), one at a time and in the row's order
   // from its end: Captain loses its label, then folds into the box's More menu; then Side question does the same. So a
@@ -196,6 +203,7 @@ export const TaskComposer = memo(function TaskComposer({
       files={!asking}
       hint={hint}
       stop={stop}
+      cost={cost}
       // While the agent works, a message to it waits for the turn's end.
       sendLabel={queues ? "Queue message" : undefined}
       sendIcon={queues ? ListPlus : undefined}

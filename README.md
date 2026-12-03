@@ -316,16 +316,11 @@ Redis is only the message bus. It never holds the source of truth, so losing it 
 
 ```bash
 ./yard dev          # API on :3000 with reload, web on :5173
-npm run test:related # affected tests while iterating (unlocked)
-npm run test:fast   # merge gate tests, under the shared machine-wide lock
-npm run test:slow   # integration tests, under the same lock
-npm run test:full   # everything, under the same lock (npm test is an alias)
-npx vitest run test/full-test-lock.test.ts  # focused runs do not take the lock
 npm run typecheck
 npm run worker-snapshot   # bake Claude Code into a snapshot -> WORKER_SNAPSHOT_ID for fast box starts
 ```
 
-The merge gate is `npm run typecheck`, `npm run build`, then `npm run test:fast` on a committed, stable HEAD. The Captain owns one daily local schedule running typecheck, build and `npm test` (full); full and slow suites are not merge gates. [Testing](docs/testing.md) explains classification, per-file timing, lock wait measurement and daily full-suite setup.
+The merge gate is `npm run typecheck` and `npm run build` on a committed, stable HEAD. The repo commits no tests: a test written to check a change runs with `npx vitest run <file>` and is deleted before the commit ([AGENTS.md](AGENTS.md)).
 
 The mock Claude (`scripts/fake-claude.mjs`) speaks the same headless protocol and calls the real MCP tools. In the Coordinator chat, try `create project demo`, then `task demo: Haiku -- write a haiku [artifact]`, or `schedule demo "*/5 * * * *": Haiku drop -- write a haiku [artifact]`. Worker prompts react to `[ask]`, `[fail]`, `[slow]`, `[hang]`, `[preview]`, `[artifact]`, `[note]`, `[noop]`, `[pr]` (end the turn without finish, like an agent waiting on PR review) and `[agent:<taskId>]`. With `FAKE_GH_STATE` set to a file, the Merge PR message makes the worker stand in for `gh pr merge` by writing `{"state":"MERGED"}` there.
 

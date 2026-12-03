@@ -8,6 +8,7 @@ import {
   useChatBusy,
   useCoordinatorStatus,
   useChatTurnStop,
+  useOrchestratorState,
   useChatStream,
   useProjects,
   useSendChat,
@@ -26,6 +27,7 @@ import { StickyScroll, createJumpStore, type StickyScrollHandle } from "./Sticky
 import { ChatHistory } from "./ChatHistory"
 import { type ComposerExtra, type ComposerHandle } from "./Composer"
 import { DockComposer, type ChatTarget } from "./DockComposer"
+import type { SpendScope } from "./SpendBreakdown"
 import { useOpenSettings } from "./SettingsHost"
 import { ChatName } from "./ChatSwitcher"
 import { SearchButton } from "./CommandPalette"
@@ -153,6 +155,9 @@ export const ChatPanel = memo(function ChatPanel({ conversation }: { conversatio
   const talking = Boolean(busy.data)
   // Stop sits in the box, before Send.
   const stop = useChatTurnStop(null, talking)
+  // The Coordinator's running cost on its box: refetched as a turn ends (busy goes) and as a run reports its context.
+  const usageAt = useOrchestratorState().data?.usage.updatedAt ?? null
+  const cost = useMemo<SpendScope>(() => ({ kind: "coordinator", version: `${usageAt ?? ""}:${talking}` }), [usageAt, talking])
 
   // Links to a chat message (e.g. a schedule run, a reply's "from:" line): go to it in the transcript, rendering it
   // first if it's older than the rendered part and opening the group it's in.
@@ -269,6 +274,7 @@ export const ChatPanel = memo(function ChatPanel({ conversation }: { conversatio
               panelRef={panel}
               historyKey="coordinator"
               stop={stop}
+              cost={cost}
               runTargetsProject={null}
               pullRequests
               className="chat-column overflow-hidden"

@@ -1,5 +1,6 @@
-// A task's or a Captain's LLM spend, run by run: what the $ in their headers opens (web/src/components/SpendBreakdown.tsx),
-// from GET /api/tasks/:id/usage and GET /api/projects/:id/captain/usage. Built by server/spendBreakdown.ts from the
+// A task's, a Captain's or the Coordinator's LLM spend, run by run: what their composers' running cost and the ⓘ / ⋯
+// menus open (web/src/components/SpendBreakdown.tsx), from GET /api/tasks/:id/usage, GET /api/projects/:id/captain/usage
+// and GET /api/orchestrator/usage. Built by server/spendBreakdown.ts from the
 // claude_usage rows, priced as the Usage page prices them, so its total is what the Usage page charges the same runs.
 import type { AgentCli } from "./agentCli.js"
 
@@ -59,8 +60,8 @@ export interface SpendSubtask extends SpendTotals {
 }
 
 export interface SpendBreakdown {
-  scope: "task" | "captain"
-  /** Its own runs: the task's (not its subtasks'), or the Captain's (its chat, compactions and side threads). */
+  scope: "task" | "captain" | "coordinator"
+  /** Its own runs: the task's (not its subtasks'), or the Captain's or Coordinator's (its chat, compactions and side threads). */
   total: SpendTotals
   /** total by model and harness, the most costly first; they add up to total. */
   byModel: SpendModel[]

@@ -20,7 +20,7 @@ import { IdentityDetector } from "../../../server/identity/detect.js"
 import { MachineStats } from "../../../server/machineStats.js"
 import { ComputerOpener } from "../../../server/openOnComputer.js"
 import { Uploads, uploadsDir } from "../../../server/uploads.js"
-import { testConfig } from "../../../test/helpers.js"
+import { evalConfig } from "../evalConfig.js"
 import type { Project } from "../../../shared/types.js"
 import { readNotes } from "./notes-file.js"
 
@@ -39,7 +39,7 @@ if (!out) {
 fs.mkdirSync(out, { recursive: true })
 const write = (name: string, text: string) => fs.writeFileSync(path.join(out, name), text)
 
-const config = { ...testConfig({ port: 0 }), defaultRunner: "local" as const }
+const config = { ...evalConfig({ port: 0 }), defaultRunner: "local" as const }
 const yard = createBoxYard(config, { webDir: "/nonexistent" })
 yard.settings.update({ ownerName })
 const project: Project = yard.store.createProject({

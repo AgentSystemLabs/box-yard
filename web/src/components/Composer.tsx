@@ -22,6 +22,8 @@ import { ConnectionLine } from "./ConnectionLine"
 import { ComposerTags } from "./ComposerTags"
 import { tagsIn, type TextTag } from "../../../shared/runTargets"
 import { GithubReferenceMenu, useGithubReferences } from "./GithubReferenceMenu"
+import { SessionCostButton, useSessionCost } from "./SessionCost"
+import type { SpendScope } from "./SpendBreakdown"
 
 /** What a send carries besides text and files: the "@" and "!" picks of where its tasks run and on which harness, and the Coordinator's "%" project (shared/runTargets.ts). */
 export type ComposerExtra = ChatPicks
@@ -107,6 +109,7 @@ export function Composer({
   sendLabel: sendName = "Send",
   sendIcon = Send,
   onDestinationPick,
+  cost = null,
 }: {
   onDestinationPick?: () => void
   onSubmit: (text: string, attachments: Attachment[], extra?: ComposerExtra) => void | Promise<unknown>
@@ -165,6 +168,11 @@ export function Composer({
   sendLabel?: string
   /** That send's glyph, in place of the paper plane. */
   sendIcon?: LucideIcon
+  /**
+   * Whose running cost the row shows before Send's group (SessionCost.tsx): the task's, a Captain's or the
+   * Coordinator's. It never folds into More; its `version` refetches it as runs are recorded.
+   */
+  cost?: SpendScope | null
 }) {
   // The same slim box with a target or an icon: the text only moves over for it.
   const textMetrics = cx(TEXT, target || icon ? "pl-11" : null)
@@ -206,8 +214,11 @@ export function Composer({
   // Which buttons fold into More below which box width, from the ones this box has now (lib/composerRow.ts).
   const showExpand = overflowing || expanded
   const toolWidths = tools ? (toolSlots ?? 1) : 0
+  // The running cost leads Send's group with no gap of its own, so it counts only its width.
+  const costView = useSessionCost(cost)
+  const costWidth = cost ? (costView?.slots ?? 1) : 0
   const fold = foldPlan({
-    fixed: 2 + (stop ? 1 : 0) + (toolsMenu ? 0 : typeof toolWidths === "number" ? toolWidths : toolWidths.reduce((n: number, w) => n + bareSlots(w), 0)),
+    fixed: 2 + (stop ? 1 : 0) + costWidth + (toolsMenu ? 0 : typeof toolWidths === "number" ? toolWidths : toolWidths.reduce((n: number, w) => n + bareSlots(w), 0)),
     picks: runTargets ? picks.kinds.length : 0,
     expand: showExpand ? 1 : 0,
     tools: toolsMenu ? toolWidths : 0,
@@ -663,35 +674,40 @@ export function Composer({
               </span>
             )}
           </div>
-          {/* Stop stands apart from Send, so a thumb doesn't take one for the other. */}
-          <div className={cx("ml-auto flex shrink-0 items-center", stop ? "gap-2" : "gap-1")}>
-            {showExpand && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className={cx(TOOL, onRow(fold.expand))}
-                title={expanded ? "Shrink editor" : "Expand editor"}
-                aria-label={expanded ? "Shrink editor" : "Expand editor"}
-                aria-pressed={expanded}
-                onClick={() => {
-                  setExpanded((on) => !on)
-                  focusInput()
-                }}
-              >
-                {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          {/* The running cost leads Send's group, edge to edge with it as the row's 44px buttons are (lib/composerRow.ts):
+              its text has its own padding. */}
+          <div className="ml-auto flex shrink-0 items-center">
+            {cost && <SessionCostButton scope={cost} view={costView} />}
+            {/* Stop stands apart from Send, so a thumb doesn't take one for the other. */}
+            <div className={cx("flex shrink-0 items-center", stop ? "gap-2" : "gap-1")}>
+              {showExpand && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={cx(TOOL, onRow(fold.expand))}
+                  title={expanded ? "Shrink editor" : "Expand editor"}
+                  aria-label={expanded ? "Shrink editor" : "Expand editor"}
+                  aria-pressed={expanded}
+                  onClick={() => {
+                    setExpanded((on) => !on)
+                    focusInput()
+                  }}
+                >
+                  {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                </Button>
+              )}
+              {stop && (
+                <Button type="button" variant="subtle" size="sm" className={TOOL} title={stop.label} aria-label={stop.label} onClick={() => { focusInput(); stop.onStop() }}>
+                  {/* Red, so it doesn't read as one more tool beside Send. */}
+                  <Square className="h-3.5 w-3.5 fill-current text-red-300" aria-hidden />
+                </Button>
+              )}
+              {/* With nothing to send it's a plain gray button, not a dimmed gold one; it turns gold once there is. Beside Stop it has no tile, so Stop is the row's one filled button. The fill comes at once: faded in from no tile, the first letter of a draft showed a pale one. */}
+              <Button type="submit" variant="primary" size="sm" className={cx(TOOL, "transition-none! disabled:text-zinc-500! disabled:opacity-100!", stop ? "disabled:bg-transparent!" : "disabled:bg-zinc-800!")} disabled={!canSend} title={sendLabel} aria-label={sendLabel} onClick={focusInput}>
+                <SendIcon className="h-4 w-4" aria-hidden />
               </Button>
-            )}
-            {stop && (
-              <Button type="button" variant="subtle" size="sm" className={TOOL} title={stop.label} aria-label={stop.label} onClick={() => { focusInput(); stop.onStop() }}>
-                {/* Red, so it doesn't read as one more tool beside Send. */}
-                <Square className="h-3.5 w-3.5 fill-current text-red-300" aria-hidden />
-              </Button>
-            )}
-            {/* With nothing to send it's a plain gray button, not a dimmed gold one; it turns gold once there is. Beside Stop it has no tile, so Stop is the row's one filled button. The fill comes at once: faded in from no tile, the first letter of a draft showed a pale one. */}
-            <Button type="submit" variant="primary" size="sm" className={cx(TOOL, "transition-none! disabled:text-zinc-500! disabled:opacity-100!", stop ? "disabled:bg-transparent!" : "disabled:bg-zinc-800!")} disabled={!canSend} title={sendLabel} aria-label={sendLabel} onClick={focusInput}>
-              <SendIcon className="h-4 w-4" aria-hidden />
-            </Button>
+            </div>
           </div>
         </div>
       </div>

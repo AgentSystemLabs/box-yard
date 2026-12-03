@@ -81,7 +81,7 @@ import { EmptyCaptain } from "./EmptyCaptain"
 import { focusComposer, useComposerFocus } from "../lib/chatSwitch"
 import { useWarmCaptain } from "../lib/captainWarm"
 import { Loading } from "./Loading"
-import { SpendSheet } from "./SpendBreakdown"
+import { SpendSheet, type SpendScope } from "./SpendBreakdown"
 import type { Attachment, CaptainCompaction, CaptainMessage, CaptainSource, CaptainState, Project } from "../../../shared/types"
 
 const NO_MESSAGES: CaptainMessage[] = []
@@ -218,6 +218,7 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
   // Selected Captain output becomes a task request to this Captain.
   const selectionSource = useMemo<SelectionTaskSource>(() => ({ kind: "captain", project: { id: project.id, name: project.name } }), [project.id, project.name])
   const lastActive = Math.max(list.at(-1)?.createdAt ?? 0, state.data?.usage.updatedAt ?? 0) || null
+  const cost = useMemo(() => captainSpend(project, lastActive, busy), [project, lastActive, busy])
 
   return (
     <ThreadChatProvider value={project.id}>
@@ -298,6 +299,7 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
               panelRef={panel}
               historyKey={`captain:${project.id}`}
               stop={stop}
+              cost={cost}
               runTargetsProject={project.id}
               pullRequests
               className="chat-column overflow-hidden"
@@ -314,6 +316,7 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
               panelRef={panel}
               historyKey={`captain:${project.id}`}
               stop={stop}
+              cost={cost}
               // As the centre's box (DockComposer.tsx): the Captain's icon in its project's colour, and this project's
               // pull requests (the centre may show another chat's).
               target={<ComposerIcon kind="captain" label={`Messaging ${target.label}`} color={color} projectId={project.id} />}
@@ -767,7 +770,7 @@ function CentreCaptainHeader({ project, state, lastActive }: { project: Project;
           {/* Context readings stay out of the header, as in the Coordinator's: the meter is in ⋯, which shows the percentage when it's nearly full. */}
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {!sidebarInline && <SearchButton />}
-            <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} />
+            <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} busy={Boolean(state?.busy)} />
             <ChatControls name={`the ${project.name} Captain`} />
           </div>
         </div>
@@ -801,7 +804,7 @@ function PanelCaptainHeader({ project, state, lastActive, onClose, backLabel }: 
           </ChatSwitcher>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} />
+          <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} busy={Boolean(state?.busy)} />
           <PanelControls name={`${project.name} Captain`} />
         </div>
       </div>
@@ -840,12 +843,23 @@ function ContextFact({ tokens, window, compacting, queued }: MeterProps) {
 }
 
 /**
+ * The Captain's spend, for its box's running cost and ⋯'s Cost breakdown (one query for both): refetched as its last
+ * activity moves and as a turn ends (busy goes), which is when the CLI reports a run's cost.
+ */
+const captainSpend = (project: Project, lastActive: number | null, busy: boolean): SpendScope => ({
+  kind: "captain",
+  projectId: project.id,
+  name: project.name,
+  version: `${lastActive ?? ""}:${busy}`,
+})
+
+/**
  * ⋯: the Captain's model (it opens Settings, where every Captain's is picked), last activity and context, then its
  * cost breakdown (not worth a header button of its own), Project settings and compaction history. The header has no meter: with auto-compact off (a `meter`), from where the
  * sheet's bar changes colour the button shows the percentage beside ⋯ in the bar's tone, and its name and tooltip say
  * it. A sheet like the task header's ⓘ (a Modal portalled to the body), so the header's overflow can't clip it.
  */
-function CaptainMenu({ project, meter, model, lastActive }: { project: Project; meter: MeterProps | null; model: string | null; lastActive: number | null }) {
+function CaptainMenu({ project, meter, model, lastActive, busy }: { project: Project; meter: MeterProps | null; model: string | null; lastActive: number | null; busy: boolean }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const openProjectSettings = useOpenProjectSettings()
@@ -956,7 +970,7 @@ function CaptainMenu({ project, meter, model, lastActive }: { project: Project; 
         </Modal>
       )}
       {history && <CompactionHistory compactions={compactions.data ?? []} onClose={() => setHistory(false)} />}
-      {spend && <SpendSheet scope={{ kind: "captain", projectId: project.id, name: project.name, version: String(lastActive ?? "") }} onClose={() => setSpend(false)} />}
+      {spend && <SpendSheet scope={captainSpend(project, lastActive, busy)} onClose={() => setSpend(false)} />}
     </>
   )
 }

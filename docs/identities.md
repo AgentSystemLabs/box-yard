@@ -196,8 +196,6 @@ A token or key itself is never taken through a tool: it goes in Settings › Ide
 | `assign_identity` | Gives a project an identity: the runner has to fit, no task may be running, and a sealed project can't move to an identity that shows everything | Its own project only |
 | `test_identity` | Checks with GitHub: each token (whose, scopes, expiry), push access to its projects' repos, the author email, the signing key. Saved as the last test | Its own project's identity, for its own repo; not saved |
 
-To try detection on this computer: `npm run test:detect` (read-only and offline; it prints logins, owners, emails and fingerprints only).
-
 ## API
 
 | Route | Body | What it does |

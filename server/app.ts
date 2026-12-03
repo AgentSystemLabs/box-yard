@@ -2032,6 +2032,10 @@ export function createBoxYard(
   api.get("/orchestrator", (_req, res) => {
     res.json(orchestrator.state())
   })
+  // The Coordinator's cost breakdown (shared/spendBreakdown.ts): what its composer's running cost opens.
+  api.get("/orchestrator/usage", (_req, res) => {
+    res.json(store.coordinatorSpend())
+  })
   // The Coordinator's own env vars (Settings › Coordinator › Env vars): their names out, values only ever in. The next
   // run reads them, so a saved Claude token applies without a restart.
   api.get("/orchestrator/env", (_req, res) => {
