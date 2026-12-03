@@ -203,6 +203,11 @@ export function selectRelated(input: SelectInput): Selection {
         queue.push(dep)
       }
     }
+    // Vitest chose it for something the import walk doesn't show (a snapshot file, an environment): keep it.
+    if (!behind.length && ![...reachedRoots].some((root) => changed.has(root))) {
+      run.push(test)
+      continue
+    }
     const named = behind.find((file) => namedAfter(test, file))
     const route = input.routeRoot && reachedRoots.has(input.routeRoot.file) && changed.has(input.routeRoot.file) ? input.routeRoot : undefined
     const calledRoute = route?.routes.find((r) => routePattern(r).test(input.read(test)))

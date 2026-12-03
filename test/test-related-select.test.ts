@@ -130,5 +130,7 @@ describe("selectRelated", () => {
     expect(selectRelated(input(everyTest, changed)).run).toEqual(["/r/test/chat.e2e.test.ts", "/r/test/store.test.ts"])
     const unwalked = input(["/r/test/captain-wake.e2e.test.ts"], ["/r/server/store.ts"], { imports: (file) => (file.includes("helpers") ? undefined : graph[file]) })
     expect(selectRelated(unwalked).run).toEqual(["/r/test/captain-wake.e2e.test.ts"])
+    // e.g. its snapshot file changed: nothing it imports did.
+    expect(selectRelated(input(["/r/test/chat.e2e.test.ts"], ["/r/test/__snapshots__/chat.e2e.test.ts.snap"])).run).toEqual(["/r/test/chat.e2e.test.ts"])
   })
 })
