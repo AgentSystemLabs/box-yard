@@ -52,8 +52,8 @@ type Node = { type: string; start: number; end: number; [key: string]: unknown }
 
 /**
  * Which HTTP routes of server/app.ts the given lines fall in. `wiring` is true when a line changes anything else
- * (createBoxYard's set-up, a helper shared by routes), which may affect every route; import lines change nothing on
- * their own (the imported module is a changed file of its own).
+ * (createBoxYard's set-up, a helper shared by routes), which may affect every route. Import, blank and comment lines
+ * change nothing on their own (an imported module is a changed file of its own).
  */
 export async function routesTouched(source: string, lines: number[]): Promise<{ routes: string[]; wiring: boolean }> {
   if (!lines.length) return { routes: [], wiring: false }
@@ -94,10 +94,13 @@ export async function routesTouched(source: string, lines: number[]): Promise<{ 
   for (const line of lines) {
     const span = spans.find((s) => s.from <= line && line <= s.to)
     if (span?.route) routes.add(span.route)
-    else if (!span && line <= lineStarts.length && source.slice(lineStarts[line - 1], lineStarts[line] ?? source.length).trim()) wiring = true
+    else if (!span && line <= lineStarts.length && !inert(source.slice(lineStarts[line - 1], lineStarts[line] ?? source.length))) wiring = true
   }
   return { routes: [...routes].sort(), wiring }
 }
+
+/** A blank or comment-only line, which changes nothing a route does. */
+const inert = (line: string) => /^(\/\/|\/\*|\*|$)/.test(line.trim())
 
 /** Matches a route path as a test spells it, e.g. `/api/tasks/${task.id}/stop` for "/api/tasks/:id/stop". */
 export function routePattern(route: string): RegExp {

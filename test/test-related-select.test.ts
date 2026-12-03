@@ -27,7 +27,7 @@ describe("routesTouched", () => {
     "    res.json(await stop(req.params.id))", // 10
     "  })", // 11
     '  app.get("/healthz", (_req, res) => res.send("ok"))', // 12
-    "", // 13
+    "  // The end.", // 13
     "  return app", // 14
     "}", // 15
   ].join("\n")
@@ -37,7 +37,7 @@ describe("routesTouched", () => {
     expect(await routesTouched(app, [12])).toEqual({ routes: ["/healthz"], wiring: false })
   })
 
-  it("ignores import and blank lines, and calls anything else wiring", async () => {
+  it("ignores import, blank and comment lines, and calls anything else wiring", async () => {
     expect(await routesTouched(app, [1, 2, 13])).toEqual({ routes: [], wiring: false })
     expect(await routesTouched(app, [4])).toEqual({ routes: [], wiring: true })
     expect(await routesTouched(app, [])).toEqual({ routes: [], wiring: false })
