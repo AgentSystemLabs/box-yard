@@ -3758,6 +3758,12 @@ export class Store {
     return buildSpend({ scope: "captain", rows, sessionRates: this.dipRates(rows) })
   }
 
+  /** The Coordinator's cost breakdown: its chat, compactions and side threads (the Usage page's Coordinator line). */
+  coordinatorSpend(): SpendBreakdown {
+    const rows = readLedgerClaude(this.db.prepare(`${SPEND_SQL} ${COORDINATOR_USAGE_WHERE}`).all()) as SpendRow[]
+    return buildSpend({ scope: "coordinator", rows, sessionRates: this.dipRates(rows) })
+  }
+
   /** $/token for the sessions of `rows`' dip bookings, from every run of each (as the ledger reprices them). */
   private dipRates(rows: LedgerClaudeRow[]): Map<string, number> {
     const sessions = [...new Set(rows.filter(isDipBooking).map((r) => r.sessionId).filter((id): id is string => Boolean(id)))]
