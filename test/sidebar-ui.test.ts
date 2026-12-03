@@ -832,14 +832,13 @@ describe("Project settings from the sidebar and the Captain's ⋯", () => {
     click(trigger)
     const row = button(dialog("box-yard Captain")!, "Cost breakdown")
     expect(row.getAttribute("aria-haspopup")).toBe("dialog")
-    // Asked for only once it opens.
+    // Asked for with the chat: its box's running cost (SessionCost.tsx) is the same query the sheet opens on.
     const usage = `/api/projects/${YARD.id}/captain/usage`
-    expect(vi.mocked(fetch).mock.calls.some(([url]) => url === usage)).toBe(false)
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => url === usage)).toBe(true)
     click(row)
     expect(dialog("box-yard Captain")).toBeUndefined()
     const sheet = dialog("Cost breakdown")!
     expect(sheet.textContent).toContain("box-yard Captain")
-    expect(vi.mocked(fetch).mock.calls.some(([url]) => url === usage)).toBe(true)
     // Esc closes it, with focus back on ⋯ (the row it was opened from is gone).
     esc()
     expect(dialog("Cost breakdown")).toBeUndefined()

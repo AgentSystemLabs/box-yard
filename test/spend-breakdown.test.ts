@@ -181,7 +181,7 @@ describe("buildSpend", () => {
   })
 })
 
-describe("Store.taskSpend and Store.captainSpend", () => {
+describe("Store.taskSpend, Store.captainSpend and Store.coordinatorSpend", () => {
   it("charges each turn its own step of the CLI's running totals, under the model that turn used, adding up to the task's cost", () => {
     const store = memStore()
     const p = store.createProject({ name: "demo" })
@@ -247,5 +247,26 @@ describe("Store.taskSpend and Store.captainSpend", () => {
       ["turn", "claude-sonnet-5-5", "claude", "reported"],
     ])
     expect(store.captainSpend(b.id).total.costUsd).toBe(7)
+  })
+
+  it("is the Coordinator's spend only: its own runs (no project), each its step of the session's running total", () => {
+    const store = memStore()
+    const a = store.createProject({ name: "alpha" })
+    const t = store.createTask({ projectId: a.id, title: "Task", prompt: "x" })
+    store.recordClaudeUsage({ source: "orchestrator", runKind: "turn", sessionId: "coord", model: "claude-opus-5-5", startedAt: T0, endedAt: T0 + 1, usage: tok(10, 0, 0, 10), costUsd: 0.5, harness: "claude" })
+    // The session's running total: the second turn's own share is $0.25.
+    store.recordClaudeUsage({ source: "orchestrator", runKind: "turn", sessionId: "coord", model: "claude-opus-5-5", startedAt: T0 + 2, endedAt: T0 + 3, usage: tok(10, 0, 0, 10), costUsd: 0.75, harness: "claude" })
+    // Not the Coordinator's: a Captain (new and old rows) and a task.
+    store.recordClaudeUsage({ source: "captain", runKind: "turn", projectId: a.id, sessionId: "cap", startedAt: T0, endedAt: T0 + 1, usage: tok(1, 0, 0, 1), costUsd: 7 })
+    store.recordClaudeUsage({ source: "orchestrator", runKind: "turn", projectId: a.id, sessionId: "old", startedAt: T0, endedAt: T0 + 1, usage: tok(1, 0, 0, 1), costUsd: 8 })
+    store.recordClaudeUsage({ source: "task", runKind: "turn", taskId: t.id, projectId: a.id, sessionId: "task", startedAt: T0, endedAt: T0 + 1, usage: tok(1, 0, 0, 1), costUsd: 9 })
+
+    const spend = store.coordinatorSpend()
+    expectConsistent(spend)
+    expect(spend.scope).toBe("coordinator")
+    expect(spend.subtasks).toBeNull()
+    expect(spend.total.runs).toBe(2)
+    expect(spend.total.costUsd).toBeCloseTo(0.75, 9)
+    expect(spend.runs.map((r) => +r.costUsd.toFixed(2))).toEqual([0.25, 0.5])
   })
 })
