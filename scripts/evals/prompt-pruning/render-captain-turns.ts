@@ -18,7 +18,7 @@ import { noteBudgetOf } from "../../../server/settings.js"
 import { budgetLine, budgetNotes } from "../../../shared/notes.js"
 import { agentCaptainLabel } from "../../../shared/captain.js"
 import { withOwner } from "../../../shared/owner.js"
-import { testConfig } from "../../../test/helpers.js"
+import { evalConfig } from "../evalConfig.js"
 import type { Project } from "../../../shared/types.js"
 import { CASES, RETRO_TASK, SEED_TASKS, SUGGESTIONS, type Message } from "./captain-cases.js"
 import { readNotes } from "./notes-file.js"
@@ -45,7 +45,7 @@ const SAMPLE_NOTES = [
   "Boxes have no Docker: tests that need it are skipped there and run on this computer instead.",
 ]
 
-const yard = createBoxYard({ ...testConfig({ port: 0 }), defaultRunner: "local" }, { webDir: "/nonexistent" })
+const yard = createBoxYard({ ...evalConfig({ port: 0 }), defaultRunner: "local" }, { webDir: "/nonexistent" })
 yard.settings.update({ ownerName })
 const project: Project = yard.store.createProject({
   name: "Box Yard",
