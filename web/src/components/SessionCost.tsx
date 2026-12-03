@@ -74,7 +74,8 @@ export function SessionCostButton({ scope, view }: { scope: SpendScope; view: Se
         onClick={() => setOpen(true)}
         className={cx(
           "inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-1 text-xs whitespace-nowrap text-zinc-500 tabular-nums hover:bg-zinc-800 hover:text-zinc-200",
-          "pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:min-w-0 pointer-fine:@min-[32rem]/composer:px-1.5",
+          // A mouse's smaller buttons keep their gap from it.
+          "pointer-fine:@min-[32rem]/composer:mr-1 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:min-w-0 pointer-fine:@min-[32rem]/composer:px-1.5",
         )}
       >
         {view.text}

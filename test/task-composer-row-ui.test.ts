@@ -62,16 +62,17 @@ async function press(el: HTMLElement) {
 describe("the task box's row", () => {
   it("a working task's two chips fold into More below the width that fits them with Stop, and are labelled only from where the labels fit", () => {
     box(task({ status: "working", pendingCount: 1 }))
-    // Mic, Stop, Send, the running cost (SessionCost.tsx: one button's width and Send's group's gap), Side question,
-    // Captain and More need a 21rem box (a 400px phone's is 22.875).
-    expect(chips().className).toContain("@max-[21rem]/composer:hidden")
+    // Mic, Stop, Send, the running cost (SessionCost.tsx: one button's width), Side question, Captain and More need a
+    // 20.5rem box (a 400px phone's is 22.875).
+    expect(chips().className).toContain("@max-[20.5rem]/composer:hidden")
     // Send to folds with the Captain chip (never alone), so More shows from there.
-    expect(byTestId("composer-more")!.className).toContain("@min-[28.25rem]/composer:hidden")
-    // Attach, a phone's most used, folds last: Mic, Stop, Send, the cost, More and Attach need 18.25rem.
-    expect(document.querySelector('button[title="Attach files"]')!.className).toContain("@max-[18.25rem]/composer:hidden")
+    expect(byTestId("composer-more")!.className).toContain("@min-[27.75rem]/composer:hidden")
+    // Attach, a phone's most used, folds last: Mic, Stop, Send, the cost, More and Attach need 17.75rem (a 320px phone's
+    // box is 17.875).
+    expect(document.querySelector('button[title="Attach files"]')!.className).toContain("@max-[17.75rem]/composer:hidden")
     // With their labels the chips are wider: Captain's label goes first, then Side question's.
-    expect(label("task-ask-toggle").className).toBe("@max-[25.5rem]/composer:sr-only")
-    expect(label("captain-target").className).toBe("@max-[30.75rem]/composer:sr-only")
+    expect(label("task-ask-toggle").className).toBe("@max-[25rem]/composer:sr-only")
+    expect(label("captain-target").className).toBe("@max-[30.25rem]/composer:sr-only")
     // Send and Stop never fold.
     expect(document.querySelector('button[type="submit"]')!.className).not.toMatch(/composer:hidden/)
   })
@@ -79,19 +80,19 @@ describe("the task box's row", () => {
   it("an idle task keeps both chips: with no Stop they're labelled sooner, and fold later", () => {
     box(task())
     expect(byTestId("captain-target")).not.toBeNull()
-    expect(label("task-ask-toggle").className).toBe("@max-[22rem]/composer:sr-only")
-    expect(label("captain-target").className).toBe("@max-[27.25rem]/composer:sr-only")
-    // With Send to in More, Mic, Send, the cost, More, Attach and the two chips fit down to 17.5rem (a 320px phone).
-    expect(chips().className).toContain("@max-[17.5rem]/composer:hidden")
-    expect(byTestId("composer-more")!.className).toContain("@min-[24.75rem]/composer:hidden")
-    expect(document.querySelector('button[title="Attach files"]')!.className).toContain("@max-[14.75rem]/composer:hidden")
+    expect(label("task-ask-toggle").className).toBe("@max-[21.75rem]/composer:sr-only")
+    expect(label("captain-target").className).toBe("@max-[27rem]/composer:sr-only")
+    // With Send to in More, Mic, Send, the cost, More, Attach and the two chips fit down to 17.25rem (a 320px phone).
+    expect(chips().className).toContain("@max-[17.25rem]/composer:hidden")
+    expect(byTestId("composer-more")!.className).toContain("@min-[24.5rem]/composer:hidden")
+    expect(document.querySelector('button[title="Attach files"]')!.className).toContain("@max-[14.5rem]/composer:hidden")
   })
 
   it("an idle task's folded Captain line says what it does, as a working task's does", async () => {
     box(task())
     await press(byTestId("composer-more")!)
     expect(byTestId("more-captain-target")!.textContent).toContain("Send to the demo Captain")
-    expect(byTestId("more-captain-target")!.parentElement!.className).toContain("@min-[24.75rem]/composer:hidden")
+    expect(byTestId("more-captain-target")!.parentElement!.className).toContain("@min-[24.5rem]/composer:hidden")
   })
 
   it("with Side question on, the box has neither the Captain chip nor its More line", () => {
@@ -109,7 +110,7 @@ describe("the task box's row", () => {
     expect(captain.getAttribute("aria-pressed")).toBe("false")
     expect(byTestId("more-task-ask")!.textContent).toContain("Ask the Coordinator aside")
     // The lines show only while their chips are folded: the same width.
-    expect(captain.parentElement!.className).toContain("@min-[28.25rem]/composer:hidden")
+    expect(captain.parentElement!.className).toContain("@min-[27.75rem]/composer:hidden")
     await press(captain)
     expect(byTestId("composer-more-menu")).toBeNull()
     expect(document.activeElement).toBe(textarea())
@@ -140,7 +141,7 @@ describe("the task box's row", () => {
     const dot = byTestId("composer-more-dot")!
     expect(dot.className).toContain("bg-yard-400")
     // Only while the chip (with its own dot) is in the menu.
-    expect(dot.className).toContain("@min-[21rem]/composer:hidden")
+    expect(dot.className).toContain("@min-[20.5rem]/composer:hidden")
     await press(more)
     expect(byTestId("more-task-ask")!.textContent).toContain("A new answer")
     act(() => root.unmount())

@@ -174,9 +174,10 @@ describe("the running cost on the composer's row", () => {
     expect(readout()!.className).toMatch(/(^| )h-11( |$)/)
     expect(readout()!.className).toContain("min-w-11")
     expect(readout()!.className).not.toMatch(/transition|animate/)
-    // Before Send's group's buttons, which keep their places at the row's end.
+    // It leads Send's group, edge to edge with it (no gap: lib/composerRow.ts counts only its width), Send last.
     const group = readout()!.parentElement!
-    expect(group.lastElementChild!.getAttribute("type")).toBe("submit")
+    expect(group.className).not.toMatch(/gap-/)
+    expect(group.lastElementChild!.lastElementChild!.getAttribute("type")).toBe("submit")
     expect(usage()).toEqual(["/api/tasks/task_abc123/usage"])
   })
 
@@ -243,12 +244,12 @@ describe("the running cost on the composer's row", () => {
     // A working task's row (Mic, Stop, Send never fold; Side question and Captain chips, Send to and Attach do).
     const parts = { fixed: 3, picks: 0, expand: 0, tools: [{ slots: 1, labelled: 2.5 }, { slots: 1, labelled: 2.5 }], sendTo: 1, attach: 1 }
     const without = foldPlan(parts, { stop: true })
-    const withCost = foldPlan({ ...parts, fixed: parts.fixed + 1 + 0.5 / 2.75 }, { stop: true })
-    // The chips and Attach each need about one more button's width (plus Send's group's gap) to stay on the row.
-    expect(withCost.tools! - without.tools!).toBeGreaterThanOrEqual(2.75)
-    expect(withCost.attach! - without.attach!).toBeGreaterThanOrEqual(2.75)
-    // Mic, Stop, Send, the cost and More still fit a 320px phone's box (17.875rem), Attach in More.
-    expect(withCost.attach!).toBeGreaterThan(17.875)
-    expect(withCost.more!).toBeGreaterThan(17.875)
+    const withCost = foldPlan({ ...parts, fixed: parts.fixed + 1 }, { stop: true })
+    // The chips and Attach each need one more button's width to stay on the row.
+    expect(withCost.tools! - without.tools!).toBe(2.75)
+    expect(withCost.attach! - without.attach!).toBe(2.75)
+    // A 320px phone's box (17.875rem) still fits Mic, Stop, Send, the cost, More and Attach; the chips go in More.
+    expect(withCost.attach!).toBeLessThanOrEqual(17.875)
+    expect(withCost.tools!).toBeGreaterThan(17.875)
   })
 })
