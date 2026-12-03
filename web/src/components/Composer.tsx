@@ -22,6 +22,8 @@ import { ConnectionLine } from "./ConnectionLine"
 import { ComposerTags } from "./ComposerTags"
 import { tagsIn, type TextTag } from "../../../shared/runTargets"
 import { GithubReferenceMenu, useGithubReferences } from "./GithubReferenceMenu"
+import { SessionCostButton, useSessionCost } from "./SessionCost"
+import type { SpendScope } from "./SpendBreakdown"
 
 /** What a send carries besides text and files: the "@" and "!" picks of where its tasks run and on which harness, and the Coordinator's "%" project (shared/runTargets.ts). */
 export type ComposerExtra = ChatPicks
@@ -107,6 +109,7 @@ export function Composer({
   sendLabel: sendName = "Send",
   sendIcon = Send,
   onDestinationPick,
+  cost = null,
 }: {
   onDestinationPick?: () => void
   onSubmit: (text: string, attachments: Attachment[], extra?: ComposerExtra) => void | Promise<unknown>
@@ -165,6 +168,11 @@ export function Composer({
   sendLabel?: string
   /** That send's glyph, in place of the paper plane. */
   sendIcon?: LucideIcon
+  /**
+   * Whose running cost the row shows before Send's group (SessionCost.tsx): the task's, a Captain's or the
+   * Coordinator's. It never folds into More; its `version` refetches it as runs are recorded.
+   */
+  cost?: SpendScope | null
 }) {
   // The same slim box with a target or an icon: the text only moves over for it.
   const textMetrics = cx(TEXT, target || icon ? "pl-11" : null)
@@ -206,8 +214,11 @@ export function Composer({
   // Which buttons fold into More below which box width, from the ones this box has now (lib/composerRow.ts).
   const showExpand = overflowing || expanded
   const toolWidths = tools ? (toolSlots ?? 1) : 0
+  // The running cost sits in Send's group, so it brings that group's gap with it (0.5rem beside Stop, else 0.25rem).
+  const costView = useSessionCost(cost)
+  const costWidth = cost ? (costView?.slots ?? 1) + (stop ? 0.5 : 0.25) / 2.75 : 0
   const fold = foldPlan({
-    fixed: 2 + (stop ? 1 : 0) + (toolsMenu ? 0 : typeof toolWidths === "number" ? toolWidths : toolWidths.reduce((n: number, w) => n + bareSlots(w), 0)),
+    fixed: 2 + (stop ? 1 : 0) + costWidth + (toolsMenu ? 0 : typeof toolWidths === "number" ? toolWidths : toolWidths.reduce((n: number, w) => n + bareSlots(w), 0)),
     picks: runTargets ? picks.kinds.length : 0,
     expand: showExpand ? 1 : 0,
     tools: toolsMenu ? toolWidths : 0,
@@ -665,6 +676,7 @@ export function Composer({
           </div>
           {/* Stop stands apart from Send, so a thumb doesn't take one for the other. */}
           <div className={cx("ml-auto flex shrink-0 items-center", stop ? "gap-2" : "gap-1")}>
+            {cost && <SessionCostButton scope={cost} view={costView} />}
             {showExpand && (
               <Button
                 type="button"

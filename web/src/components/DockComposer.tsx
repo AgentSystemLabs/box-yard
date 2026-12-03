@@ -35,6 +35,7 @@ export const DockComposer = memo(function DockComposer({
   runTargetsProject,
   pullRequests = false,
   stop = null,
+  cost = null,
 }: {
   jumpStore: JumpStore
   chat: ChatTarget
@@ -55,6 +56,8 @@ export const DockComposer = memo(function DockComposer({
   pullRequests?: boolean
   /** While its turn runs: the box's Stop (Composer `stop`). */
   stop?: ComponentProps<typeof Composer>["stop"]
+  /** Whose running cost the box's row shows (Composer `cost`). */
+  cost?: ComponentProps<typeof Composer>["cost"]
 }) {
   return (
     <>
@@ -82,6 +85,7 @@ export const DockComposer = memo(function DockComposer({
           runTargets
           runTargetsProject={runTargetsProject}
           stop={stop}
+          cost={cost}
           tools={pullRequests ? <PullRequestsButton /> : undefined}
           toolsMenu={pullRequests ? <PullRequestsMenuItem /> : undefined}
           // The PR count beside its icon makes it a little wider than a plain button.
