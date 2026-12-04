@@ -12,7 +12,7 @@ import { PanelStackContext, viewOf, type PanelPlace } from "../lib/panelStack"
 import { closePanel, isPinned, useColumnLayout, type Fold } from "../lib/columns"
 import { ResizeHandle, useElementWidth, useResizable } from "../lib/resize"
 import { PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, STRIP_WIDTH, THREAD_CHAT_ROOM, moveChatEdge, panelLimit, panelWidthCss } from "../lib/layout"
-import { panelWidth, setChatEdge, setPanelWidth, useChatRoom, usePanelWidth, usePanelWidths } from "../lib/panelWidths"
+import { panelExtra, panelWidth, setChatEdge, setPanelWidth, useChatRoom, usePanelTotal, usePanelWidths } from "../lib/panelWidths"
 import { useProjects, useSchedules, useTasks, QUIET } from "../lib/queries"
 import { Modal } from "./Modal"
 import { LevelStrip, SubtaskBar } from "./Rails"
@@ -182,17 +182,21 @@ function ChatEdge({ strip, folds, strips, label }: { strip: HTMLDivElement | nul
   // Where the strip was before a change, to put it back after (in the layout effect below).
   const anchor = useRef<{ start: boolean; right: number } | null>(null)
   const newest = () => strip?.lastElementChild ?? null
-  const move = (first: number, chat: number) => {
+  const move = (total: number, chat: number) => {
+    // A thread beside the first panel's task keeps its width: the edge moves the task's.
+    const first = Math.max(PANEL_MIN, total - panelExtra(0))
     if (first === panelWidth(0) && chat === room) return
     const end = newest()
     if (strip && end && anchor.current === null) anchor.current = { start: strip.scrollLeft === 0, right: end.getBoundingClientRect().right }
     setChatEdge(first, chat)
   }
+  // A thread beside the first panel's task (lib/panelWidths.ts) widens what the edge moves by its own width.
+  const extra = panelExtra(0)
   const size = useResizable({
-    defaultWidth: PANEL_DEFAULT,
-    min: PANEL_MIN,
-    max: PANEL_MAX,
-    limit: section ? panelLimit(section) : undefined,
+    defaultWidth: PANEL_DEFAULT + extra,
+    min: PANEL_MIN + extra,
+    max: PANEL_MAX + extra,
+    limit: section ? Math.max(PANEL_MIN + extra, panelLimit(section)) : undefined,
     edge: "left",
     value: widths[0] ?? PANEL_DEFAULT,
     onChange: (w) => {
@@ -201,7 +205,7 @@ function ChatEdge({ strip, folds, strips, label }: { strip: HTMLDivElement | nul
       move(next.first, next.chatRoom)
     },
     // Back to the first panel's default width and the chat's least room.
-    onReset: () => move(PANEL_DEFAULT, THREAD_CHAT_ROOM),
+    onReset: () => move(PANEL_DEFAULT + panelExtra(0), THREAD_CHAT_ROOM),
     enabled: Boolean(section),
   })
   useLayoutEffect(() => {
@@ -233,18 +237,29 @@ function StackColumn({ index, panel, label, last, fold, edge, rail, children }: 
   const [column, setColumn] = useState<HTMLDivElement | null>(null)
   // The chat's section: the room beside the chat caps a drag.
   const section = useElementWidth(column?.closest("aside")?.parentElement)
-  const width = usePanelWidth(index)
+  // As drawn: with a task's thread beside it (lib/panelWidths.ts), which keeps its width while this edge moves the task's.
+  const width = usePanelTotal(index)
+  const extra = width - panelWidth(index)
   // The panel's right edge on screen before a change, to put it back after (in the layout effect below).
   const anchor = useRef<number | null>(null)
   const onChange = useCallback(
     (w: number) => {
-      if (w === panelWidth(index)) return
+      const own = Math.max(PANEL_MIN, w - panelExtra(index))
+      if (own === panelWidth(index)) return
       if (column && anchor.current === null) anchor.current = column.getBoundingClientRect().right
-      setPanelWidth(index, w)
+      setPanelWidth(index, own)
     },
     [column, index],
   )
-  const size = useResizable({ defaultWidth: PANEL_DEFAULT, min: PANEL_MIN, max: PANEL_MAX, limit: section ? panelLimit(section) : undefined, edge: "left", value: width, onChange })
+  const size = useResizable({
+    defaultWidth: PANEL_DEFAULT + extra,
+    min: PANEL_MIN + extra,
+    max: PANEL_MAX + extra,
+    limit: section ? Math.max(PANEL_MIN + extra, panelLimit(section)) : undefined,
+    edge: "left",
+    value: width,
+    onChange,
+  })
   useLayoutEffect(() => {
     const before = anchor.current
     anchor.current = null
