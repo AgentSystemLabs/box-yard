@@ -1138,7 +1138,11 @@ class Captain {
       compactionsDir: this.compactionsDir,
       caller: { kind: "captain", projectId: id },
       claudeLogin: () => this.claudeLogin(),
-      login: () => (this.cli() === "claude" && this.claudeLogin() ? null : (this.logins()?.heldBy(this.loginHolder, this.cli()) ?? null)),
+      modelFor: (cli) => {
+        const st = this.settings.get()
+        return cli === "codex" ? codexModel(null, st.captainCodexModel) : st.captainModel
+      },
+      login: (cli = this.cli()) => (cli === "claude" && this.claudeLogin() ? null : (this.logins()?.heldBy(this.loginHolder, cli) ?? null)),
       usage: { source: "captain", projectId: id },
     }
   }

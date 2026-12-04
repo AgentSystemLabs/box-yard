@@ -1349,6 +1349,16 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE tasks ADD COLUMN review_pr_state TEXT;
   ALTER TABLE tasks ADD COLUMN review_pr_head TEXT;
   `,
+  `
+  -- A thread's own harness, model and effort (server/sideThreads.ts threadPicks): NULL follows its chat (and Settings ›
+  -- Quick questions). Changed in the thread's box, they apply from its next turn. session_cli: the CLI its session was
+  -- made on, so a thread switched to another harness starts a new session (with its messages so far) instead of
+  -- resuming one that CLI can't read. NULL on threads from before.
+  ALTER TABLE side_threads ADD COLUMN harness TEXT;
+  ALTER TABLE side_threads ADD COLUMN model TEXT;
+  ALTER TABLE side_threads ADD COLUMN effort TEXT;
+  ALTER TABLE side_threads ADD COLUMN session_cli TEXT;
+  `,
 ]
 
 export function openDb(dataDir: string, file = "box-yard.sqlite"): DB {

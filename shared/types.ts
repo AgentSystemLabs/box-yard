@@ -538,6 +538,28 @@ export interface SideThread {
    * there can go to its agent (shared/threadRoutes.ts). null on any other thread.
    */
   taskId?: string | null
+  /** Its own harness, model and effort, picked in its box: null follows its chat (and Settings › Quick questions). */
+  harness?: ManagerCli | null
+  model?: string | null
+  effort?: Effort | null
+  /** What its next turn runs on, with those picks and the defaults resolved. */
+  runs?: ThreadRuns
+  /** The start of Cody's first message in it: its name where it has no quote (a task's thread from the box). */
+  title?: string
+}
+
+/** A thread's harness, model (null: the CLI's own default) and effort, as its next turn runs. */
+export interface ThreadRuns {
+  harness: ManagerCli
+  model: string | null
+  effort: string
+}
+
+/** A thread's own picks; null (or left out) follows its chat. */
+export interface ThreadPicks {
+  harness?: ManagerCli | null
+  model?: string | null
+  effort?: Effort | null
 }
 
 export type SideThreadKind = "ask" | "reply" | "task"
