@@ -47,12 +47,25 @@
 
 /* The app already shares one zinc surface/ink scale and semantic accent palette. Resolve those
    tokens here, including opacity utilities, so dialogs, chats and lazy panels agree without
-   changing their layout or rerendering transcripts. Dark keeps its surfaces and accents;
-   muted ink is lifted enough to read on the chat and composer. */
+   changing their layout or rerendering transcripts.
+   Dark is a soft dark gray, not near-black, with off-white ink: Tailwind's #09090b base under #fafafa ink is 19:1,
+   which halates (glyphs bloom, worst with astigmatism). The base is now #131316 and the brightest ink #ececee (15.7:1);
+   body text (zinc-200) is 13.6:1. Each surface step (950 base → 900 panels → 800 raised/borders → 700) keeps the old
+   step's contrast, so panels, cards and borders separate as before. Muted ink (400-600) is lifted to stay ≥ 4.5:1
+   on zinc-800, the lightest surface it sits on. Accents keep their hues. */
 :root { color-scheme: dark; --focus-ink: var(--color-yard-400); }
 :root.dark {
-  --color-zinc-500: #94949e;
-  --color-zinc-600: #8c8c96;
+  --color-zinc-950: #131316;
+  --color-zinc-900: #1e1e22;
+  --color-zinc-800: #2c2c32;
+  --color-zinc-700: #46464e;
+  --color-zinc-600: #9a9aa4;
+  --color-zinc-500: #a0a0aa;
+  --color-zinc-400: #ababb5;
+  --color-zinc-300: #c8c8ce;
+  --color-zinc-200: #dcdce0;
+  --color-zinc-100: #e4e4e7;
+  --color-zinc-50: #ececee;
 }
 :root:not(.dark) {
   color-scheme: light;
