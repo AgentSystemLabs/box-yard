@@ -1,4 +1,4 @@
-// Side threads in a chat: Reply to a message in the Coordinator's (or a Captain's) chat, and the replies stay out of
+// Threads in a chat: Reply to a message in the Coordinator's (or a Captain's) chat, and the replies stay out of
 // the chat, which shows "↰ N replies" under the message, and open in a panel on the right (Slack's and Claude's
 // threads). The chat's agent routes each reply: it answers a question there, or sends it on to the task's agent or into
 // its own chat, and a line under the reply says where it went (ThreadRoute.tsx).
@@ -8,7 +8,11 @@
 // and Create task: a question asked there is a thread nested under this one, to any depth. A nested thread says which
 // thread it was asked in and goes back to it (the row under its header, a sheet's Back, Esc), and a thread lists the
 // ones asked from inside it above its box. A thread sees the chat up to its message, and a nested one its parent too
-// (server/sideThreads.ts), but shows only the message or highlight and the replies.
+// (server/sideThreads.ts), but shows only the message or highlight and the replies. Each thread picks its own harness,
+// model and effort on its box's row (ThreadPicker.tsx).
+//
+// A task's threads (the box's Thread, or Ask on its transcript) are its project's Captain's, and open the same view
+// beside the task in its panel (TaskSession.tsx, `place` "task").
 //
 // The panel lives inside the chat's section, which is a `coord` container: from 35.5rem wide (a 125%-zoomed laptop; a 560px phone stays a sheet) it's a column beside the
 // chat (the Coordinator's dock widens to make room, App.tsx), below that a full-height sheet over it.
@@ -31,6 +35,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react"
+import { PickerPanel, ThreadPicker, ThreadPickerLine, PICKER_SLOTS, useThreadRuns } from "./ThreadPicker"
 import { COMPOSER_FOOTER, Composer } from "./Composer"
 import { ComposerIcon } from "./ChatIcons"
 import { RouteLine, routerName } from "./ThreadRoute"
@@ -48,6 +53,7 @@ import {
   leaveThread,
   openReply,
   openThread,
+  setDraftPicks,
   threadDraftKey,
   toggleExpanded,
   useAskThread,
@@ -59,6 +65,7 @@ import {
   useThreadChat,
   useThreadControl,
   useThreadMessages,
+  useThreadPicks,
   useThreadStream,
   type OpenThread,
   type ThreadChat,
@@ -71,7 +78,7 @@ import { ResizeHandle, useElementWidth, useResizable } from "../lib/resize"
 import { THREAD_MAX, THREAD_MIN, THREAD_ROOM, stripWidthCss, threadLimit, threadWidthCss } from "../lib/layout"
 import { useChatRoom, usePanelWidths } from "../lib/panelWidths"
 import { useColumnLayout } from "../lib/columns"
-import type { ChatMessage, SideThread, SideThreadMessage } from "../../../shared/types"
+import type { ChatMessage, SideThread, SideThreadMessage, ThreadPicks } from "../../../shared/types"
 
 export { ThreadChatProvider, useThreadChat } from "../lib/threads"
 
@@ -168,6 +175,8 @@ const PaneBody = memo(function PaneBody({ id, chat, open, headerClassName }: { i
 })
 
 const NO_MESSAGES: SideThreadMessage[] = []
+/** The thread box's row: the picker chip, labelled while there's room. */
+const THREAD_TOOLS = [PICKER_SLOTS]
 
 /**
  * A message's first line as a title, at most a line: a link is its text and bold loses its marks. Nothing else is
@@ -193,18 +202,23 @@ const SUMMARY_NOTE = "Earlier messages were summarized, so this thread starts fr
 /** The panel header's icon buttons: 44px for a finger, 32px for a mouse. */
 const PANEL_ICON =
   "grid h-11 w-11 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 aria-expanded:bg-zinc-800 aria-pressed:text-yard-300 [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:w-8"
-/** A header button only for the column beside the chat: a sheet has ‹ instead. */
-const PANEL_WIDE = "hidden @min-[35.5rem]/coord:grid"
+/**
+ * Where a thread shows: the chat's panel (its section is the `coord` container), or beside a task in the task's panel
+ * (`taskp`, TaskSession.tsx). Each is a column from its width, a sheet below it. Whole class names, for Tailwind.
+ */
+export type ThreadPlace = "coord" | "task"
+/** A header button only for the column: a sheet has ‹ instead. */
+const PANEL_WIDE: Record<ThreadPlace, string> = { coord: "hidden @min-[35.5rem]/coord:grid", task: "hidden @min-[35rem]/taskp:grid" }
+/** ‹ only on a sheet. */
+const BACK_ON_SHEET: Record<ThreadPlace, string> = { coord: "@min-[35.5rem]/coord:hidden", task: "@min-[35rem]/taskp:hidden" }
+const TITLE_PAD: Record<ThreadPlace, string> = { coord: "@min-[35.5rem]/coord:pl-2", task: "@min-[35rem]/taskp:pl-2" }
 /** Resolve says its name where the panel's header has the room (its container); narrower, it's the ✓ alone. */
 const RESOLVE_ROOM = "@min-[24rem]/thread:flex @min-[24rem]/thread:w-auto! @min-[24rem]/thread:items-center @min-[24rem]/thread:gap-1.5 @min-[24rem]/thread:px-2.5"
 
-/**
- * The panel's header: ‹ on a sheet, its heading (`title`), its own buttons (`children`), and × in a column. `sheet`:
- * always a sheet (a level inside a task's panel), so always ‹ and never ×.
- */
+/** The panel's header: ‹ on a sheet, its heading (`title`), its own buttons (`children`), and × in a column. */
 function PanelHeader({
   open,
-  sheet,
+  place,
   className,
   title,
   onBack,
@@ -215,7 +229,7 @@ function PanelHeader({
   children,
 }: {
   open: OpenThread
-  sheet: boolean
+  place: ThreadPlace
   className: string
   title: ReactNode
   onBack: () => void
@@ -228,11 +242,11 @@ function PanelHeader({
   return (
     <header className={cx(className, "@container/thread flex shrink-0 items-center gap-1 border-b border-zinc-900 pt-[env(safe-area-inset-top)] pr-[max(0.5rem,env(safe-area-inset-right))] pl-2")}>
       {/* A sheet goes back (to the chat, or the thread this one was asked in); a column closes with the × on the right. */}
-      <DismissButton kind="back" onClick={onBack} label={backLabel} className={sheet ? undefined : open.expanded ? "hidden" : "@min-[35.5rem]/coord:hidden"} />
+      <DismissButton kind="back" onClick={onBack} label={backLabel} className={open.expanded ? "hidden" : BACK_ON_SHEET[place]} />
       {title}
       <div className="flex shrink-0 items-center gap-0.5">
         {children}
-        {!sheet && <DismissButton kind="close" onClick={onClose} label={closeLabel} title={closeTitle} className={open.expanded ? undefined : PANEL_WIDE} />}
+        <DismissButton kind="close" onClick={onClose} label={closeLabel} title={closeTitle} className={open.expanded ? undefined : PANEL_WIDE[place]} />
       </div>
     </header>
   )
@@ -246,15 +260,15 @@ let caretPlaced = 0
 
 /**
  * A thread, open: its header, what it's about, its messages and its box. `slot`: where it shows, when that isn't the
- * chat's own panel. `sheet`: a level inside a task's panel (TaskSession.tsx), which it covers: its header has Back and
- * no × or Expand. `source`: where its lines are for the selection's Create task, when that isn't the chat (a task).
+ * chat's own panel. `place` "task": beside a task in its panel (TaskSession.tsx), which has no Expand. `source`: where
+ * its lines are for the selection's Create task, when that isn't the chat (a task).
  */
 export function ThreadView({
   chat,
   slot = chat,
   open,
   headerClassName,
-  sheet = false,
+  place = "coord",
   backLabel = "Back to the chat",
   source,
 }: {
@@ -262,7 +276,7 @@ export function ThreadView({
   slot?: ThreadSlot
   open: OpenThread
   headerClassName: string
-  sheet?: boolean
+  place?: ThreadPlace
   backLabel?: string
   source?: SelectionTaskSource | null
 }) {
@@ -289,7 +303,26 @@ export function ThreadView({
   const anchorId = thread?.anchorId ?? draft?.anchorId ?? null
   const original = thread?.quote ?? draft?.text ?? ""
   const resolved = thread?.resolvedAt != null
+  const onTask = place === "task"
+  // A passage on top: an ask about highlighted text. The task box's Thread (and a side question from before threads
+  // were the Captain's, kind "task") has none: its first message names it.
+  const quoted = !reply && thread?.kind !== "task" && original.trim() !== ""
+  const heading = reply ? threadTitle(original) : !quoted && thread?.title ? threadTitle(thread.title) : null
   const router = routerName(chat)
+  // What it runs on: picked on its draft before the first message, and saved on the thread after.
+  const picks = useMemo<ThreadPicks>(
+    () => (thread ? { harness: thread.harness ?? null, model: thread.model ?? null, effort: thread.effort ?? null } : (draft?.picks ?? {})),
+    [thread?.harness, thread?.model, thread?.effort, draft?.picks], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  const configure = useThreadPicks(chat, id)
+  const runs = useThreadRuns(chat, picks, thread?.runs)
+  const [picking, setPicking] = useState(false)
+  const pickerChip = useRef<HTMLButtonElement>(null)
+  const pick = (next: ThreadPicks) => {
+    setPicking(false)
+    if (thread) configure.mutate(next)
+    else setDraftPicks(slot, next)
+  }
   // In the chat's own panel, on a message of that chat: "Show in the chat" finds it. Not for a task's transcript.
   const inChat = slot === chat
 
@@ -346,14 +379,14 @@ export function ThreadView({
     const content = text.trim()
     if (!content) return
     list.current?.scrollToEnd()
-    if (!thread && draft) return start.mutateAsync({ id, messageId: newClientId("thm"), anchorId: draft.anchorId, quote: draft.text, question: content, kind: draft.kind ?? "reply", parentId: draft.parentId })
+    if (!thread && draft) return start.mutateAsync({ id, messageId: newClientId("thm"), anchorId: draft.anchorId, quote: draft.text, question: content, kind: draft.kind ?? "reply", parentId: draft.parentId, picks: draft.picks })
     return send.mutateAsync({ id: newClientId("thm"), content })
   }
   const remove = async () => {
     const under = nested.length ? ` The ${nested.length === 1 ? "thread" : "threads"} asked from inside it ${nested.length === 1 ? "goes" : "go"} too.` : ""
     const ok = await confirmDialog({
       title: "Delete this thread?",
-      body: `${reply ? "Its replies are deleted." : "Its question and replies are deleted, and the highlight goes."}${under} The main chat isn't affected.`,
+      body: `${reply ? "Its replies are deleted." : quoted ? "Its question and replies are deleted, and the highlight goes." : "Its questions and replies are deleted."}${under} ${onTask ? "The task isn't affected." : "The main chat isn't affected."}`,
       confirmLabel: "Delete",
       danger: true,
     })
@@ -365,8 +398,8 @@ export function ThreadView({
     document.querySelector(`[data-chat-id="${CSS.escape(anchorId)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" })
   }
   const back = () => leaveThread(qc, chat, slot)
-  // Over the whole chat, or a task: the messages and the box keep a readable column.
-  const column = (open.expanded || sheet) && "mx-auto w-full max-w-3xl"
+  // Over the whole chat: the messages and the box keep a readable column.
+  const column = open.expanded && "mx-auto w-full max-w-3xl"
   const items: MenuItem[] = [
     ...(inChat ? [{ icon: TextSearch, label: "Show in the chat", run: reveal }] : []),
     ...(thread && busy ? [{ icon: Square, label: "Stop answering", run: () => control.stop(id) }] : []),
@@ -377,25 +410,25 @@ export function ThreadView({
     <div ref={pane} tabIndex={-1} className="relative flex h-full min-h-0 flex-col outline-none">
       <PanelHeader
         open={open}
-        sheet={sheet}
+        place={place}
         className={headerClassName}
         onBack={back}
         backLabel={parentId ? "Back to the thread this was asked in" : backLabel}
         onClose={() => closeThread(slot)}
         closeLabel="Close thread"
-        closeTitle="Close (Esc). It stays under the message."
+        closeTitle={onTask ? "Close (Esc). It stays above the task's box." : "Close (Esc). It stays under the message."}
         title={
           // A heading, not a trail: there's no list of threads to go back to. A highlight's passage is the card under
           // it; a reply's message scrolls with the thread, so its first line stays here.
-          <h2 title={quotePreview(original, 400)} className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-100 @min-[35.5rem]/coord:pl-2">
+          <h2 title={quotePreview(original || thread?.title || "", 400)} className={cx("min-w-0 flex-1 truncate text-sm font-semibold text-zinc-100", TITLE_PAD[place])}>
             Thread
-            {reply && (
+            {heading && (
               <>
                 <span aria-hidden className="ml-2 font-normal text-zinc-600">
                   ·
                 </span>
                 <span data-testid="side-thread-title" className="ml-2 font-normal text-zinc-400">
-                  {threadTitle(original)}
+                  {heading}
                 </span>
               </>
             )}
@@ -409,7 +442,7 @@ export function ThreadView({
             onClick={() => void control.resolve(id, !resolved)}
             aria-pressed={resolved}
             aria-label={resolved ? "Reopen thread" : "Resolve thread"}
-            title={resolved ? "Resolved. Reopen it" : "Resolve: fold it away under the message"}
+            title={resolved ? "Resolved. Reopen it" : onTask ? "Resolve: fold it away" : "Resolve: fold it away under the message"}
             className={cx(PANEL_ICON, RESOLVE_ROOM)}
           >
             {resolved ? <Undo2 className="h-4 w-4 shrink-0" /> : <CircleCheck className="h-4 w-4 shrink-0" />}
@@ -422,7 +455,7 @@ export function ThreadView({
           </button>
         )}
         {menu && <MessageMenu trigger={more} items={items} onClose={() => setMenu(false)} />}
-        {!sheet && (
+        {!onTask && (
           <button
             type="button"
             data-testid="side-thread-expand"
@@ -430,7 +463,7 @@ export function ThreadView({
             aria-pressed={Boolean(open.expanded)}
             aria-label={open.expanded ? "Back beside the chat" : "Expand over the chat"}
             title={open.expanded ? "Back beside the chat" : "Expand over the chat"}
-            className={cx(PANEL_ICON, PANEL_WIDE)}
+            className={cx(PANEL_ICON, PANEL_WIDE[place])}
           >
             {open.expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
@@ -452,7 +485,7 @@ export function ThreadView({
           </span>
         </button>
       )}
-      {!reply && (thread || draft) && (
+      {quoted && (thread || draft) && (
         <div className="shrink-0 border-b border-zinc-900 py-2.5">
           <div className={cx("px-3", column)}>
           {inChat && !parentId ? (
@@ -481,11 +514,6 @@ export function ThreadView({
               <span className="shrink-0">{thread?.replies ? repliesLabel(thread.replies) : "No replies yet"}</span>
               <span className="h-px flex-1 bg-zinc-800" />
             </div>
-            {!thread?.replies && (
-              <p data-testid="side-thread-routing-hint" className="text-[11px] leading-4 text-zinc-400">
-                The {router} answers questions here and sends instructions on, to the task&apos;s agent or its own chat. Each message says where it went.
-              </p>
-            )}
             {thread?.context === "summary" && <p className="text-[11px] leading-4 text-zinc-400">{SUMMARY_NOTE}</p>}
           </div>
         )}
@@ -501,9 +529,10 @@ export function ThreadView({
         )}
         {!reply && !thread && draft && (
           <p data-testid="side-thread-ask-hint" className="text-[11px] leading-4 text-zinc-400">
-            Ask the {router} about the highlighted text. It answers here, and the {sheet ? "task" : "chat"} isn&apos;t interrupted. Highlight text in an answer to ask about that too, or to create a task from it.
+            Read-only: the {onTask ? "agent" : "chat"} isn&apos;t interrupted.
           </p>
         )}
+        {!quoted && thread?.context === "summary" && <p className="text-[11px] leading-4 text-zinc-400">{SUMMARY_NOTE}</p>}
         <ThreadStreaming id={id} busy={busy} />
       </StickyScroll>
       </SelectionToTask>
@@ -523,12 +552,16 @@ export function ThreadView({
         files={false}
         textareaRef={input}
         stop={thread && busy ? { label: `Stop the ${router}'s answer`, onStop: () => control.stop(id) } : null}
-        icon={<ComposerIcon kind="side-question" label={`Side question to the ${router}`} />}
-        placeholder={reply ? (busy ? "Queue another reply…" : "Reply…") : busy ? "Queue a follow-up…" : thread ? "Reply in this thread…" : "Ask about the highlighted text…"}
-        label={thread || reply ? "Reply in this side thread" : "Ask about the highlighted text"}
+        icon={<ComposerIcon kind="side-question" label={`Thread with the ${router}`} />}
+        placeholder={reply ? (busy ? "Queue another reply…" : "Reply…") : busy ? "Queue a follow-up…" : thread ? "Reply in this thread…" : quoted ? "Ask about the highlighted text…" : "Ask about this task…"}
+        label={thread || reply ? "Reply in this thread" : quoted ? "Ask about the highlighted text" : "Ask about this task"}
         panelRef={pane}
         className={cx(COMPOSER_FOOTER, "px-3", column)}
+        tools={<ThreadPicker chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={() => setPicking(true)} buttonRef={pickerChip} />}
+        toolsMenu={<ThreadPickerLine chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={() => setPicking(true)} />}
+        toolSlots={THREAD_TOOLS}
       />
+      {picking && <PickerPanel chat={chat} picks={picks} now={runs} onPick={pick} onClose={() => setPicking(false)} returnFocus={() => (pickerChip.current?.checkVisibility?.() ?? true ? pickerChip.current : input.current)} />}
     </div>
   )
 }
@@ -679,11 +712,13 @@ function RepliesButton({ t, active, onOpen }: { t: SideThread; active: boolean; 
   )
 }
 
-/** A question about a highlight, under its message (or its thread, or a task's box): the passage, how many replies it has, and the same marks as "N replies". */
+/** A thread asked about a highlight, under its message (or its thread, or a task's box): the passage (a task's own thread: its first message), how many replies it has, and the same marks as "N replies". */
 export function ThreadChip({ t, active, onOpen }: { t: SideThread; active: boolean; onOpen: () => void }) {
   const resolved = t.resolvedAt != null
   const state = t.busy ? "answering" : t.unread ? "unread" : resolved ? "resolved" : null
-  const quote = quotePreview(t.quote, 48)
+  // A passage asked about, in quotes; a thread on the task itself, by its first message.
+  const quoted = t.kind !== "task" && t.quote.trim() !== ""
+  const name = quoted ? `“${quotePreview(t.quote, 48)}”` : quotePreview(t.title || "Thread", 48)
   return (
     <button
       type="button"
@@ -693,9 +728,9 @@ export function ThreadChip({ t, active, onOpen }: { t: SideThread; active: boole
       onMouseDown={(e) => e.preventDefault()}
       onClick={onOpen}
       aria-pressed={active}
-      aria-label={`Side thread on “${quote}”${t.replies ? `, ${repliesLabel(t.replies)}` : ""}${state ? `, ${state}` : ""}`}
+      aria-label={`Thread${quoted ? " on " : ": "}${name}${t.replies ? `, ${repliesLabel(t.replies)}` : ""}${state ? `, ${state}` : ""}`}
       // The dot and the tick are drawn only; the name and the tooltip say them.
-      title={`${active ? "Close this side thread" : "Open this side thread"}${t.replies ? `: ${repliesLabel(t.replies)}` : ""}${state ? `${t.replies ? "," : ":"} ${state}` : ""}`}
+      title={`${active ? "Close this thread" : "Open this thread"}${t.replies ? `: ${repliesLabel(t.replies)}` : ""}${state ? `${t.replies ? "," : ":"} ${state}` : ""}`}
       className={cx(
         TAP_AREA,
         "inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-xs",
@@ -703,7 +738,7 @@ export function ThreadChip({ t, active, onOpen }: { t: SideThread; active: boole
       )}
     >
       {t.busy ? <Loader2 className="h-3 w-3 shrink-0 animate-spin" /> : <MessageCircle className="h-3 w-3 shrink-0" />}
-      <span className="min-w-0 truncate">“{quote}”</span>
+      <span className="min-w-0 truncate">{name}</span>
       {t.replies > 0 && <span className="shrink-0 whitespace-nowrap">· {repliesLabel(t.replies)}</span>}
       {t.busy ? null : t.unread ? (
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-yard-400" aria-hidden />
