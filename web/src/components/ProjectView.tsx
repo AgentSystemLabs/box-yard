@@ -1431,7 +1431,7 @@ function ProjectSettingsForm({
                 id="project-auto-done-on-merge"
                 label="Done when its PR merges"
                 help="On: when a task's pull request merges and its turn is over, it moves to done and its workspace is archived, as Mark done would."
-                more={<>A task with queued messages or another open PR stays, and one set to stay open in its details (ⓘ) always does. Default: Done when its PR merges in <SettingsLink section="agents">Settings › Tasks and sub-tasks</SettingsLink>.</>}
+                more={<>A task with queued messages, another open PR or a sub-task whose own PR isn't merged yet stays, and one set to stay open in its details (ⓘ) always does. Default: Done when its PR merges in <SettingsLink section="agents">Settings › Tasks and sub-tasks</SettingsLink>.</>}
                 changed={changed("autoDoneOnMerge")}
               >
                 <Select id="project-auto-done-on-merge" className="w-full" value={autoDoneOnMerge} onChange={(e) => setAutoDoneOnMerge(e.target.value as "" | "on" | "off")} data-testid="project-auto-done-on-merge">
