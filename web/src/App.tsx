@@ -62,7 +62,7 @@ export function App() {
   const overlay = useOverlay()
   // The centre's Captain follows the task open beside it (lib/centreCaptain.ts).
   const captain = useCentreCaptain()
-  // A side question in the centre's chat (the Coordinator's, or the Captain's) shares the panels' slot, the newest
+  // A thread in the centre's chat (the Coordinator's, or the Captain's) shares the panels' slot, the newest
   // winning: a question opening closes the panels, and a panel opening closes a question left open in that chat.
   // Pinned panels never close on their own, so beside them the question gives way, and its toast can close them.
   const centreChat = captain ?? COORDINATOR_CHAT
@@ -82,7 +82,7 @@ export function App() {
         dismissOverlay()
         if (question) restoreThread(centreChat, question)
       }
-      toast.info("Pinned panels hold the side panel", "Close them to see the side question.", { action: { label: "Close panels", onClick: show } })
+      toast.info("Pinned panels hold the side panel", "Close them to see the thread.", { action: { label: "Close panels", onClick: show } })
     }
   }, [view, questionShown, centreChat])
 
