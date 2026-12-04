@@ -532,7 +532,6 @@ export function ThreadView({
             Read-only: the {onTask ? "agent" : "chat"} isn&apos;t interrupted.
           </p>
         )}
-        {!quoted && thread?.context === "summary" && <p className="text-[11px] leading-4 text-zinc-400">{SUMMARY_NOTE}</p>}
         <ThreadStreaming id={id} busy={busy} />
       </StickyScroll>
       </SelectionToTask>

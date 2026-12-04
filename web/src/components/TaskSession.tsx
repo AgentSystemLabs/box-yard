@@ -5,7 +5,7 @@
 // stays in view; in a panel too narrow for both it covers the task, with Back. The threads so far are chips above the
 // box (TaskThreads), and each has its own harness, model and effort (ThreadPicker.tsx). They're read-only: the task's
 // agent never sees them.
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useArtifacts, useProjects, useSchedules, useSendTaskMessage, useTask } from "../lib/queries"
 import { taskContext, type SelectionTaskSource } from "../lib/selectionTask"
@@ -183,15 +183,23 @@ const ThreadColumn = memo(function ThreadColumn({ chat, slot, open, source, widt
   width: number
   handle: ReturnType<typeof useResizable>["handle"]
 }) {
+  // The panel widens by the thread (setPanelExtra), and panels that don't fit scroll sideways: bring the thread into
+  // view once it's laid out, like a panel that opens (OverlayHost).
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => ref.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" }))
+    return () => cancelAnimationFrame(frame)
+  }, [])
   return (
     <section
+      ref={ref}
       data-testid="task-thread"
       aria-label="Thread"
       style={{ "--tt-w": `max(${THREAD_MIN}px, min(${width}px, calc(100cqw - ${TASK_ROOM})))` } as CSSProperties}
       className="absolute inset-0 z-30 flex flex-col bg-zinc-950 @min-[35rem]/taskp:relative @min-[35rem]/taskp:inset-auto @min-[35rem]/taskp:z-auto @min-[35rem]/taskp:w-(--tt-w) @min-[35rem]/taskp:shrink-0 @min-[35rem]/taskp:border-l @min-[35rem]/taskp:border-zinc-800"
     >
       <ResizeHandle {...handle} inside label="Width of the thread" className="@min-[35rem]/taskp:block" />
-      <ThreadView chat={chat} slot={slot} open={open} place="task" headerClassName="min-h-14 sm:min-h-16" backLabel="Back to the task" source={source} />
+      <ThreadView chat={chat} slot={slot} open={open} place="task" headerClassName="min-h-14" backLabel="Back to the task" source={source} />
     </section>
   )
 })
