@@ -1062,7 +1062,7 @@ export function SettingsDialog({
                   <Row
                     id={fid("adm")}
                     label="Done when its PR merges"
-                    help="When a task's pull request merges and its turn is over (it's idle or waiting for review), it moves to done and its workspace is archived, as Mark done does." more="It stays as it is while messages are queued for it, while it has another PR open, or when it's set to stay open. Turning it on also moves resting tasks whose PR has already merged. Off: a merged PR leaves its task idle until you mark it done. Messaging a done task picks it back up."
+                    help="When a task's pull request merges and its turn is over (it's idle or waiting for review), it moves to done and its workspace is archived, as Mark done does." more="It stays as it is while messages are queued for it, while it has another PR open, while a sub-task has its own PR not merged yet (it moves once that one merges or closes), or when it's set to stay open. Its sub-tasks close with it, except ones still running or with their own PR not merged yet. Turning it on also moves resting tasks whose PR has already merged. Off: a merged PR leaves its task idle until you mark it done. Messaging a done task picks it back up."
                     {...row("autoDoneOnMerge")}
                   >
                     <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">

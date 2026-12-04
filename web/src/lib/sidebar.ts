@@ -15,7 +15,7 @@ export interface SidebarRow {
   dim: boolean
   /** The row's PR, in short: "#253", "merged #253", or nothing. Never its state: the icon says that. */
   meta: string
-  /** Its sub-tasks (server/subtasks.ts), nested under it in spawn order: finished ones too, except under a finished container. Only under a project. */
+  /** Its sub-tasks (server/subtasks.ts), nested under it in spawn order: never done ones. Only under a project. */
   kids?: SidebarRow[]
   /** Over every sub-task below it, nested ones too: how many are still on their way to a report, of how many. */
   tree?: TreeCount
@@ -101,10 +101,10 @@ const SUBTASK_RUNNING: ReadonlySet<TaskStatus> = new Set(["queued", "starting", 
 /**
  * The project list's sub-task trees: which tasks nest under a parent instead of being rows of their own, and each
  * shown task's row with its sub-tasks below it. A sub-task is never a row of its own while its parent is in the list:
- * it nests under it at any depth. An open task (live, or resting for review) shows with its whole tree, finished
- * sub-tasks dim, so the tree stays in view until Cody marks it done. A finished task (done, or a quiet run) with
- * something open below it shows too, dim, as the container of its open branches only: a parent whose PR merged (and
- * moved it to done) while a sub-task was still working, or done before Box Yard closed sub-tasks with a merge.
+ * it nests under it at any depth. A done task never shows, at the top or nested: once Cody marks a task or sub-task
+ * done it leaves the tree, and with it everything below it (a sub-task is never a top row, so an open one under a
+ * done parent, still running when the parent's PR merged, shows only in "Waiting on you" when it asks, fails or has
+ * a PR). An open task shows with its open sub-tasks. A quiet run shows only as the container of open sub-tasks.
  */
 function subtaskTrees(tasks: readonly Task[], open: (t: Task) => boolean) {
   const byId = new Map(tasks.map((t) => [t.id, t]))
@@ -118,7 +118,7 @@ function subtaskTrees(tasks: readonly Task[], open: (t: Task) => boolean) {
     kidsOf.set(parent.id, list)
   }
   for (const list of kidsOf.values()) list.sort(bySpawn)
-  /** The most urgent open task below it (ORDER), or Infinity when nothing below it is open. */
+  /** The most urgent open task below it (ORDER), or Infinity when nothing below it is open. Done branches don't count. */
   const urgentBelow = new Map<string, number>()
   const below = (id: string, seen = new Set<string>()): number => {
     const known = urgentBelow.get(id)
@@ -126,26 +126,24 @@ function subtaskTrees(tasks: readonly Task[], open: (t: Task) => boolean) {
     if (seen.has(id) || seen.size > 12) return Infinity
     seen.add(id)
     let rank = Infinity
-    for (const k of kidsOf.get(id) ?? []) rank = Math.min(rank, open(k) ? ORDER[k.status] : Infinity, below(k.id, seen))
+    for (const k of kidsOf.get(id) ?? []) if (k.status !== "done") rank = Math.min(rank, open(k) ? ORDER[k.status] : Infinity, below(k.id, seen))
     seen.delete(id)
     urgentBelow.set(id, rank)
     return rank
   }
-  /** Under an open task (or open itself): its whole tree shows. */
-  const whole = (t: Task, depth = 0): boolean => {
-    if (open(t)) return true
+  /** Never done, nor under a done task; a quiet run only as a container, never on its own. */
+  const visible = (t: Task, depth = 0): boolean => {
+    if (t.status === "done" || (isQuietRun(t) && below(t.id) === Infinity)) return false
     const parent = parentOf(t)
-    return Boolean(parent && depth < 12 && whole(parent, depth + 1))
+    return !parent || (depth < 12 && visible(parent, depth + 1))
   }
-  /** Quiet runs show only as a container: never on their own, nor as a finished part of a tree. */
-  const visible = (t: Task) => (whole(t) && !isQuietRun(t)) || below(t.id) < Infinity
   /** Shown, with no parent in the list to nest under. */
   const top = (t: Task) => !parentOf(t) && visible(t)
   /** Where a top task sorts among its project's: by its own state, or a container by its most urgent open sub-task. */
   const rank = (t: Task) => (open(t) ? ORDER[t.status] : Math.min(ORDER[t.status], below(t.id)))
   const row = (t: Task, depth: number, seen: Set<string>): SidebarRow => {
     const kids = depth < 12 ? (kidsOf.get(t.id) ?? []).filter((k) => !seen.has(k.id) && visible(k)) : []
-    const base: SidebarRow = { task: t, dim: t.status === "idle" || t.status === "done", meta: rowMeta(t) }
+    const base: SidebarRow = { task: t, dim: t.status === "idle", meta: rowMeta(t) }
     if (!kids.length) return base
     for (const k of kids) seen.add(k.id)
     const rows = kids.map((k) => row(k, depth + 1, seen))

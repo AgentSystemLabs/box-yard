@@ -1147,6 +1147,19 @@ export class TaskManager {
       this.lastEventAt.set(row.id, Date.now())
       running.push(row)
     }
+    // Closed while it ran, and Box Yard stopped before that turn's end came in: the stop it asked for was in memory
+    // only. Asked again, so the turn ends as stopped and the task stays done (never picked back up to carry on).
+    for (const row of this.store.listTaskRows({ status: ["done"] })) {
+      if (!row.current_turn_id) continue
+      this.stopRequested.add(row.id)
+      if (!row.box_id) {
+        this.store.finishTaskTurn(row.current_turn_id, { status: "stopped" })
+        this.store.updateTask(row.id, { currentTurnId: null }, { quiet: true })
+        continue
+      }
+      this.lastEventAt.set(row.id, Date.now())
+      running.push(row)
+    }
     for (const box of this.store.listBoxes()) {
       // A box that was mid-creation when we died may exist without us knowing its id.
       if (box.status === "creating") this.store.removeBox(box.id)
@@ -1183,6 +1196,11 @@ export class TaskManager {
     // Settled here, not by the hold stream (which would end at once and call it a crash).
     if (probe && !probe.alive) return this.turnGone(fresh, "Box Yard restarted and the agent's process had stopped meanwhile (this computer or its box may have restarted)")
     this.holdOpen(row.id, boxId)
+    // Closed while it ran (see start): its agent is stopped now, and its turn's end settles it as stopped.
+    if (fresh.status === "done") {
+      if (probe?.alive) await this.killTurn(fresh, turnId).catch(() => null)
+      return
+    }
     if (probe?.alive) this.addEvent(row.id, "Box Yard restarted and picked this turn back up; the agent kept working.", { kind: "reattached" })
   }
 
@@ -1967,6 +1985,8 @@ export class TaskManager {
     }
     // Its sub-tasks close with it: nobody is left to read their reports.
     await this.closeSubtasks(row, by?.root ?? row, new Set([row.id]), false, Boolean(by?.merged))
+    // A sub-task closed on its own: its parent, merged and waiting on this one's PR, may move to done now.
+    if (!by) this.doneParentAfterSubtask(row)
     return this.store.getTask(row.id)!
   }
 
@@ -1986,7 +2006,8 @@ export class TaskManager {
       const now = this.store.getTaskRow(kid.id)
       if (!now) return
       if (now.status === "done") return this.closeSubtasks(now, root, seen, true, merged)
-      if (merged && (now.current_turn_id || this.liveSubtask(now) || this.store.hasInputs(now.id))) return
+      // A merge closes only what it finished: not a sub-task still running, nor one whose own PR isn't merged yet.
+      if (merged && (now.current_turn_id || this.liveSubtask(now) || this.store.hasInputs(now.id) || this.ownOpenPr(now, row))) return
       // It closes with its own parent (Reopen on that one brings it back), naming `root` when that parent was done already.
       return this.closeTask(now.id, { parent: row, ...(wasDone ? { root } : {}), ...(merged ? { merged } : {}) })
     })
@@ -2084,12 +2105,56 @@ export class TaskManager {
 
   /**
    * Why a merged PR doesn't move this resting task to done now, or null when it does: Cody (or an agent) queued it a
-   * message, or it opened another PR that may still be open ("other_prs": doneIfOtherPrsSettled asks GitHub).
+   * message, a sub-task under it has its own PR not merged yet ("subtask_prs": it moves when the last of those merges
+   * or closes, doneParentAfterSubtask), or it opened another PR that may still be open ("other_prs":
+   * doneIfOtherPrsSettled asks GitHub).
    */
-  private mergeDoneBlocker(row: TaskRow): "queued" | "other_prs" | null {
+  private mergeDoneBlocker(row: TaskRow): "queued" | "subtask_prs" | "other_prs" | null {
     if (this.store.hasInputs(row.id)) return "queued"
+    if (this.openSubtaskPrs(row).length) return "subtask_prs"
     if (this.store.taskPrUrls(row.id).some((u) => u !== row.pr_url)) return "other_prs"
     return null
+  }
+
+  /** A sub-task's own PR, other than its parent's, that isn't merged or closed yet: its merge isn't the parent's. */
+  private ownOpenPr(kid: TaskRow, parent: TaskRow): boolean {
+    return Boolean(kid.pr_url) && kid.pr_url !== parent.pr_url && !isFinalPrState(kid.pr_state)
+  }
+
+  /** The open sub-tasks under `row`, at any depth, with a PR of their own not merged yet (ownOpenPr). */
+  private openSubtaskPrs(row: TaskRow, depth = 0): TaskRow[] {
+    if (depth > 12) return []
+    return this.store.subtaskRows(row.id).flatMap((kid) => (kid.status === "done" ? [] : [...(this.ownOpenPr(kid, row) ? [kid] : []), ...this.openSubtaskPrs(kid, depth + 1)]))
+  }
+
+  /** The event on a task whose PR merged but whose sub-tasks' PRs hold it open. */
+  private noteSubtaskPrs(row: TaskRow) {
+    const kids = this.openSubtaskPrs(row)
+    if (!kids.length) return
+    const list = kids.slice(0, 5).map((k) => `${k.title} (PR #${prNumber(k.pr_url) ?? "?"})`).join(", ")
+    this.addEvent(
+      row.id,
+      `Not moved to done, though PR #${prNumber(row.pr_url) ?? "?"} merged: ${kids.length === 1 ? "a sub-task has its own PR" : `${kids.length} sub-tasks have their own PRs`} not merged yet: ${list}${kids.length > 5 ? ", …" : ""}. It moves to done once ${kids.length === 1 ? "that one merges or closes" : "they have merged or closed"}.`,
+      { kind: "auto_done_skipped" },
+    )
+    this.emitTask(row.id)
+  }
+
+  /**
+   * A sub-task settled (marked done, its PR merged or closed, deleted): a parent above it whose own PR merged, held
+   * open by that sub-task's PR (mergeDoneBlocker's "subtask_prs"), moves to done now, as Done when its PR merges says.
+   */
+  private doneParentAfterSubtask(kid: Pick<TaskRow, "parent_task_id">, depth = 0): void {
+    const parent = kid.parent_task_id ? this.store.getTaskRow(kid.parent_task_id) : null
+    if (!parent || depth > 12 || this.stopped) return
+    if (parent.status === "done") return this.doneParentAfterSubtask(parent, depth + 1)
+    if (parent.pr_state !== "merged" || restingStatus(parent, "merged", true) !== "done" || !this.autoDoneOnMerge(parent)) return
+    const blocker = this.mergeDoneBlocker(parent)
+    if (blocker === "other_prs") return void this.doneIfOtherPrsSettled(parent.id, true)
+    if (blocker) return
+    this.store.updateTask(parent.id, { status: "done" }, { quiet: true })
+    this.mergedDone(parent.id)
+    this.publishDirectory()
   }
 
   /** A task moved to done because its PR merged: say so, and archive its workspace and free its box slot, as close_task does. */
@@ -2100,8 +2165,11 @@ export class TaskManager {
     this.addEvent(row.id, `Moved to done: its pull request #${prNumber(row.pr_url) ?? "?"} is merged (${this.autoDoneSource(row)} › Done when its PR merges).${where}`, { kind: "auto_done" })
     this.emitTask(row.id)
     void this.evictWhenSettled(row.id)
-    // Its resting sub-tasks close with it, as Mark done's do (closeSubtasks); running ones are left to finish.
-    void this.closeSubtasks(row, row, new Set([row.id]), false, true).catch((err) => console.warn(`[box-yard] closing the sub-tasks of ${row.id} after its PR merged: ${errorMessage(err)}`))
+    // Its resting sub-tasks close with it, as Mark done's do (closeSubtasks); running ones, and ones with a PR of their
+    // own not merged yet, are left open. Then its own parent may be waiting on it (doneParentAfterSubtask).
+    void this.closeSubtasks(row, row, new Set([row.id]), false, true)
+      .catch((err) => console.warn(`[box-yard] closing the sub-tasks of ${row.id} after its PR merged: ${errorMessage(err)}`))
+      .finally(() => this.doneParentAfterSubtask(row))
   }
 
   /**
@@ -2131,7 +2199,9 @@ export class TaskManager {
     const row = this.store.getTaskRow(taskId)
     // Anything moved meanwhile (a message, a new turn, another PR, the setting): leave it.
     if (!row || row.pr_url !== first.pr_url || row.pr_state !== "merged" || restingStatus(row, "merged", true) !== "done" || !this.autoDoneOnMerge(row)) return
-    if (this.store.hasInputs(row.id)) return
+    const blocker = this.mergeDoneBlocker(row)
+    if (blocker === "queued") return
+    if (blocker === "subtask_prs") return announce ? this.noteSubtaskPrs(row) : undefined
     const n = prNumber(row.pr_url) ?? "?"
     if (open.length || unknown) {
       if (announce)
@@ -2245,10 +2315,10 @@ export class TaskManager {
     )
   }
 
-  async deleteTask(taskId: string) {
+  async deleteTask(taskId: string, withParent = false) {
     const row = this.requireRow(taskId)
     // Its sub-tasks first (and theirs): a sub-task never outlives the tree it reports into.
-    await this.cascadeSubtasks(row, (kid) => this.deleteTask(kid.id))
+    await this.cascadeSubtasks(row, (kid) => this.deleteTask(kid.id, true))
     if (row.current_turn_id && row.box_id) await this.killTurn(row).catch(() => {})
     this.holds.get(row.id)?.abort()
     await this.deleteRemoteWip(row).catch((err) => console.warn(`[box-yard] removing ${wipRef(row.id)} failed: ${errorMessage(err)}`))
@@ -2265,6 +2335,8 @@ export class TaskManager {
     this.previewWatch.forget(row.id)
     this.store.deleteTask(row.id)
     this.hub.broadcast({ type: "task.deleted", taskId: row.id })
+    // A sub-task deleted on its own: its merged parent may have been waiting on this one's PR (doneParentAfterSubtask).
+    if (!withParent) this.doneParentAfterSubtask(row)
     this.publishDirectory()
     this.schedule()
   }
@@ -6573,13 +6645,14 @@ export class TaskManager {
         this.schedule()
         return
       }
-      const stopped = err instanceof StoppedBeforeStart
-      const cancelled = stopped && err.cancelled
+      const current = this.store.getTaskRow(taskId)
+      // Closed as it started (closeTask marks it done first): a stop, never a retry or a failure, so it stays done.
+      const stopped = err instanceof StoppedBeforeStart || current?.status === "done"
+      const cancelled = err instanceof StoppedBeforeStart && err.cancelled
       if (cancelled) this.cancelledAll.delete(taskId)
       this.stopRequested.delete(taskId)
       let message = errorMessage(err)
       if (!stopped) console.error(`[box-yard] launch ${taskId} on ${boxId} failed: ${message}`)
-      const current = this.store.getTaskRow(taskId)
       if (!current) return
       // A compaction that couldn't start isn't worth failing the task over.
       const wasCompact = Boolean(current.compact_pending || current.compacting)
@@ -7874,6 +7947,8 @@ export class TaskManager {
     // A merge seen live (not the startup backfill of an old PR): its follow-ups, then the pr.merged hooks.
     const live = info.state === "merged" && (prev === "open" || prev === "draft")
     if (live) this.followUpMerge(row, status)
+    // A sub-task's own PR merged or closed: a parent whose PR merged may have been waiting on it to move to done.
+    if (stateChanged && isFinalPrState(info.state) && row.parent_task_id) this.doneParentAfterSubtask(row)
     // Hooks: a merge seen live, or a resting task's draft marked ready.
     const flags = this.store.turnFlags(row)
     const originHookIds = (row.current_turn_id ? flags.hookIds : flags.lastHookIds) ?? []
@@ -7895,6 +7970,7 @@ export class TaskManager {
     if (row.current_turn_id || !AUTO_DONE_FROM.includes(row.status) || !this.autoDoneOnMerge(row)) return
     const blocker = this.mergeDoneBlocker(row)
     if (blocker === "other_prs") void this.doneIfOtherPrsSettled(row.id, true)
+    else if (blocker === "subtask_prs") this.noteSubtaskPrs(row)
     else if (blocker === "queued") {
       this.addEvent(row.id, `Not moved to done, though PR #${prNumber(row.pr_url) ?? "?"} merged: it has queued messages to answer first.`, { kind: "auto_done_skipped" })
       this.emitTask(row.id)
@@ -7918,7 +7994,10 @@ export class TaskManager {
     if (row.compacting) return this.finishCompact(row, ev)
     const flags = this.store.turnFlags(row)
     const uncertain = this.store.hasUncertainCodexInput(row.id)
-    const stopped = Boolean(ev.stopped) || this.stopRequested.has(row.id)
+    // Closed while it ran (closeTask marks it done first): its turn ends as stopped, whatever its runner says, even
+    // when the stop request was lost (Box Yard restarted before the turn's end came in). Never requeued or failed:
+    // only Cody, its Captain or the Coordinator reopen a done task.
+    const stopped = Boolean(ev.stopped) || this.stopRequested.has(row.id) || row.status === "done"
     this.stopRequested.delete(row.id)
     this.holds.get(row.id)?.abort()
     this.holds.delete(row.id)
@@ -7969,7 +8048,8 @@ export class TaskManager {
     const liveKids = stopped ? [] : this.liveSubtasks(row.id)
     const heldForKids = liveKids.length > 0 && (status === "done" || status === "idle" || status === "pr_ready") && !mergedDone
     if (heldForKids) status = "waiting"
-    const askOtherPrs = pr === "merged" && status === "idle" && this.autoDoneOnMerge(row) && this.mergeDoneBlocker(row) === "other_prs"
+    const mergeBlocker = pr === "merged" && status === "idle" && this.autoDoneOnMerge(row) ? this.mergeDoneBlocker(row) : null
+    const askOtherPrs = mergeBlocker === "other_prs"
 
     const result = typeof ev.result === "string" ? ev.result : null
     const noopIgnored = flags.noop && !stopped ? noopBlockers(this.runEvidence(row, flags, status)) : []
@@ -8032,6 +8112,7 @@ export class TaskManager {
     // Done when its PR merges: archived and its box slot freed, as close_task does.
     if (mergedDone) this.mergedDone(row.id)
     else if (askOtherPrs) void this.doneIfOtherPrsSettled(row.id, true)
+    else if (mergeBlocker === "subtask_prs") this.noteSubtaskPrs(this.store.getTaskRow(row.id) ?? row)
     void this.archive(row.id).finally(() => this.schedule())
     this.schedule()
   }
@@ -8273,7 +8354,7 @@ export class TaskManager {
   private finishCompact(row: TaskRow, ev: WorkerEvent) {
     this.holds.get(row.id)?.abort()
     this.holds.delete(row.id)
-    const stopped = Boolean(ev.stopped) || this.stopRequested.has(row.id)
+    const stopped = Boolean(ev.stopped) || this.stopRequested.has(row.id) || row.status === "done"
     this.stopRequested.delete(row.id)
     const prev = row.compact_prev_status
     // Closed while it compacted: it stays done.
@@ -8647,6 +8728,18 @@ export class TaskManager {
         from.id,
         "system",
         `Your message to "${to}" was not delivered: ${withOwner("Cody", this.owner())} set ${this.identities.statusOnly(from.project_id) ? "your project" : "its project"} to show the Coordinator its status only, so agents don't message between it and other projects. Ask your Captain with message_captain if you need something from there.`,
+      )
+      this.schedule()
+      return
+    }
+    // Done: only Cody, its Captain or the Coordinator reopen a task, never another agent's message (a parent messaging
+    // a sub-task Cody marked done, or a sub-task its done parent), so it isn't delivered.
+    if (target.status === "done" && target.id !== from.id) {
+      say(from.id, `Message to ${target.title} not delivered: it is done.`, { to: target.id, blocked: true })
+      this.store.queueInput(
+        from.id,
+        "system",
+        `Your message to "${target.title}" (${target.id}) was not delivered: that task is done, and only ${withOwner("Cody", this.owner())}, its project's Captain or the Coordinator reopen a done task. Carry on without it, or ask with message_captain if you need it back.`,
       )
       this.schedule()
       return
@@ -9667,6 +9760,8 @@ export class TaskManager {
     const fresh = this.store.getTaskRow(row.id)
     if (!fresh || fresh.current_turn_id !== turnId) return
     row = fresh
+    // Closed while it ran: the turn is over, as stopped, and the task stays done rather than queued to carry on.
+    if (row.status === "done") return this.finishTurn(row, { seq: 0, ts: Date.now(), turnId, t: "turn_end", stopped: true, ok: true, exitCode: null })
     const flags = this.store.turnFlags(row)
     const interrupts = (flags.interrupts ?? 0) + 1
     this.holds.get(row.id)?.abort()

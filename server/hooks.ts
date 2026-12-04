@@ -348,6 +348,15 @@ export class HookEngine {
     try {
       let result: string
       let target: string | null = null
+      if (hook.action === "send_to_task" && row.status === "done") {
+        // Done (marked done, or its PR merged): a hook doesn't reopen it, by a prompt or a merge request; only Cody,
+        // its Captain or the Coordinator do.
+        const why = "the task is done, and a hook doesn't reopen a done task."
+        run = hooks.updateRun(run.id, { status: "skipped", result: `Skipped: ${why}` })
+        this.transcript(task.id, `Hook "${hook.name}" (${TRIGGER_INFO[hook.trigger].label}) didn't send its prompt: ${why}`, hook, run)
+        hub.broadcast({ type: "hook.run", run })
+        return run
+      }
       if (hook.action === "send_to_task" && hook.template === "pr_merge") {
         // The merge template takes the Merge PR button's path: its pending guard, merge_requested event and 🚢 notices.
         const by = { source: `hook:${hook.id}` as const, who: `hook "${hook.name}"`, prompt, hook: { prefix, meta } }
