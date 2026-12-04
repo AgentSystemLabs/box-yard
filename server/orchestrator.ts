@@ -604,7 +604,11 @@ export class Orchestrator {
       caller: { kind: "coordinator" },
       claudeLogin: () => this.claudeLogin(),
       extraEnv: () => coordinatorExtraEnv(this.env()),
-      login: () => (this.cli() === "claude" && this.claudeLogin() ? null : (this.logins?.heldBy("coordinator", this.cli()) ?? null)),
+      modelFor: (cli) => {
+        const st = this.settings.get()
+        return cli === "codex" ? codexModel(null, st.orchestratorCodexModel) : st.orchestratorModel
+      },
+      login: (cli = this.cli()) => (cli === "claude" && this.claudeLogin() ? null : (this.logins?.heldBy("coordinator", cli) ?? null)),
       usage: { source: "orchestrator", projectId: null },
       taskState: (task) => tasksState([task], this.stateOptions(), TASK_THREAD_HEADING),
       statusOnly: (projectId) => this.statusOnly(projectId),

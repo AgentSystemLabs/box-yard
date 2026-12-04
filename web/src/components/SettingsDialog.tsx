@@ -1144,14 +1144,14 @@ export function SettingsDialog({
                   </Row>
                   <h4 data-settings-context className="mt-4 border-t border-zinc-900 pt-3 text-sm font-semibold text-zinc-100">Quick questions</h4>
                   <p data-settings-context className="mt-1 mb-4 text-xs leading-relaxed text-zinc-500">
-                    A task's side questions, and Reply and Ask on the Coordinator's and Captains' messages. Each one answers read-only beside its chat, which never sees it. By
-                    default they run on their chat's model and effort; a small model like Haiku answers sooner and costs less.
+                    Threads: a task's, and Reply and Ask on the Coordinator's and Captains' messages. Each one answers read-only beside its chat, which never sees it. These are
+                    the defaults for a new thread, which can pick its own harness, model and effort; a small model like Haiku answers sooner and costs less.
                   </p>
                   <Row
                     id={fid("qqm")}
                     label="Quick question model"
                     changed={changed.includes("quickQuestionModel")}
-                    help="The Claude model quick questions run on." more="Same as chat: the Coordinator's model in its chat and for a task's side questions, the Captain model in a Captain's chat. Another model can't reuse the chat's prompt cache, so a thread's first answer reads the chat's whole context again, which is cheap on Haiku. A chat on Codex keeps its own model."
+                    help="The Claude model quick questions run on." more="Same as chat: the Coordinator's model in its chat, the Captain model in a Captain's chat and a task's threads. Another model can't reuse the chat's prompt cache, so a thread's first answer reads the chat's whole context again, which is cheap on Haiku. A chat on Codex keeps its own model."
                     hint={
                       <>
                         {/* The option says only "Same as chat", so it fits a phone: which model that is goes here. */}
@@ -1192,7 +1192,7 @@ export function SettingsDialog({
                   <Row
                     id={fid("ctel")}
                     label="Claude Code usage telemetry"
-                    help="Off by default. With it on, Claude Code sends Anthropic usage telemetry and holds every run open about 0.6 s after its answer to flush it. Off saves that on each turn of agents, Captains, the Coordinator and side threads. Box Yard's token and cost tracking reads the CLI's own result line, so it works either way."
+                    help="Off by default. With it on, Claude Code sends Anthropic usage telemetry and holds every run open about 0.6 s after its answer to flush it. Off saves that on each turn of agents, Captains, the Coordinator and threads. Box Yard's token and cost tracking reads the CLI's own result line, so it works either way."
                     more="Off sets DISABLE_TELEMETRY=1 and CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF=1 on Claude runs, so the CLI keeps the feature flags it last cached. It applies from the next turn. Codex, Cursor and OpenCode runs are unchanged."
                     {...row("claudeTelemetry")}
                   >

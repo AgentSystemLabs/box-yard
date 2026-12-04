@@ -5,7 +5,7 @@ import { flushSync } from "react-dom"
 import { ListPlus, MessageCircleQuestion, X } from "lucide-react"
 import { COMPOSER_FOOTER, Composer, type ComposerHandle } from "./Composer"
 import { ComposerMenuItem, useCloseMore, useToolFold, useToolLabel } from "./ComposerMenu"
-import { ComposerIcon, TaskComposerIcon } from "./ChatIcons"
+import { TaskComposerIcon } from "./ChatIcons"
 import { CaptainIcon, captainIconFor } from "./CaptainIcon"
 import { WORKING_PULSE, projectColorStyle } from "./TaskIcon"
 import { useProjectColor } from "../lib/taskTiles"
@@ -21,40 +21,39 @@ import { inMenu, labelFrom, onRow } from "../lib/composerRow"
 import type { Attachment, Project, Task, TaskMessage } from "../../../shared/types"
 
 /**
- * How many of the row's 44px buttons a chip takes with its label, at text-xs to a finger: "Side question" 115.2px,
- * "Captain" 81.6px, "To Captain" 99px, each rounded up. Without its label a chip is one 44px slot. A 390px phone's
- * box (356px) then fits a working task's Attach, More, Mic, "Side question", Stop and Send exactly.
+ * How many of the row's 44px buttons a chip takes with its label, at text-xs to a finger: "Thread" 76px, "Captain"
+ * 81.6px, "To Captain" 99px, each rounded up. Without its label a chip is one 44px slot.
  */
-const LABELLED = { ask: 116 / 44, captain: 82 / 44, toCaptain: 100 / 44 }
+const LABELLED = { thread: 76 / 44, captain: 82 / 44, toCaptain: 100 / 44 }
 
 const CHIP =
   "inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-xs whitespace-nowrap focus-visible:ring-2 focus-visible:ring-yard-500/40 focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-2.5"
 
 /**
- * The line under the text that says where the next message goes instead of the agent (the Captain, a side question),
- * with its way back at the end (NoteClose). A finger's line is 44px tall, the close button's tap area.
+ * The line under the text that says where the next message goes instead of the agent (the Captain), with its way back
+ * at the end (NoteClose). A finger's line is 44px tall, the close button's tap area.
  */
 const NOTE = "flex min-w-0 items-center gap-1 pb-1 pl-1.5 text-xs text-yard-300/80 pointer-coarse:min-h-11 pointer-coarse:pb-0"
 
 const queuedLabel = (n: number) => (n === 1 ? "1 queued message" : `${n} queued messages`)
 
-/** A task's side questions (TaskAsk.tsx), which the box can ask instead of messaging the agent. */
-export interface TaskAskTarget {
-  /** The box asks the Coordinator about the task, and the panel shows the answers. */
-  on: boolean
-  toggle: () => void
-  /** An answer not read yet, or one on its way: a dot on the button while the box is on the task. */
-  unread: boolean
+/** The task's threads (TaskSession.tsx): the box's Thread starts one beside the task, answered by the Captain. */
+export interface TaskThreadsTarget {
+  /** Open a new thread about the task, its box focused. */
+  start: () => void
+  /** A thread shows beside the task. */
+  open: boolean
+  /** A thread that isn't showing has an answer on its way, or one not read yet: a dot on the button. */
   busy: boolean
-  submit: (question: string) => Promise<unknown>
+  unread: boolean
 }
 
 /**
  * The task page's box. Whatever the task's status, a "Captain" chip sends the next message to the project's Captain
  * (with the task's queue) instead of the agent; after that send it goes back to the task. While the task is busy or has
  * queued messages, a draft that reads like task management gets a one-tap "Send to Captain"; nothing is ever rerouted
- * on its own. With `ask`, a "Side question" toggle asks the Coordinator about the task instead, out of the agent's
- * sight (and hides the Captain chip: the box sends to one of them).
+ * on its own. With `threads`, a "Thread" chip opens a new thread about the task beside it (the Captain answers it,
+ * read-only), and the box goes on messaging the agent.
  * While the agent's turn runs, Stop before Send ends it, as the header's Stop does.
  */
 export const TaskComposer = memo(function TaskComposer({
@@ -63,13 +62,13 @@ export const TaskComposer = memo(function TaskComposer({
   panelRef,
   onSubmit,
   onForwarded,
-  ask,
+  threads,
   className,
 }: {
   task: Task
   project: Project | undefined
   panelRef: RefObject<HTMLElement | null>
-  ask?: TaskAskTarget
+  threads?: TaskThreadsTarget
   /** The footer's column (`chat-column overflow-hidden`, as the Captain's DockComposer). */
   className?: string
   /** To the task's agent (queued while it's busy). */
@@ -88,44 +87,36 @@ export const TaskComposer = memo(function TaskComposer({
   const color = useProjectColor(task.projectId)
   const suggest = suggestsCaptain(task, task.pendingCount)
   const running = task.status === "working" || task.status === "starting"
-  const asking = Boolean(ask?.on)
   const { mutate: stopTask } = useStopTask()
-  const stop = useMemo(() => (running && !asking ? { label: "Stop the agent's turn", onStop: () => stopTask(task.id) } : null), [running, asking, stopTask, task.id])
-  const showCaptain = !asking
+  const stop = useMemo(() => (running ? { label: "Stop the agent's turn", onStop: () => stopTask(task.id) } : null), [running, stopTask, task.id])
   // The task's running cost on the row (SessionCost.tsx), the same query as ⓘ's Cost breakdown: its version is what the
   // task's spend says, which moves as each run is recorded.
   const cost = useMemo<SpendScope>(
     () => ({ kind: "task", id: task.id, title: task.title, version: `${task.claudeCostUsd}:${task.claudeTokens}`, costUsd: task.claudeCostUsd }),
     [task.id, task.title, task.claudeCostUsd, task.claudeTokens],
   )
-  const queues = running && !asking && !toCaptain
+  const queues = running && !toCaptain
   // The chips give way when the row is too narrow for them (lib/composerRow.ts), one at a time and in the row's order
-  // from its end: Captain loses its label, then folds into the box's More menu; then Side question does the same. So a
-  // phone keeps "Side question" spelled out for as long as it fits, rather than two bare icons.
-  const chips = [...(ask ? [{ slots: 1, labelled: LABELLED.ask }] : []), ...(showCaptain ? [{ slots: 1, labelled: toCaptain ? LABELLED.toCaptain : LABELLED.captain }] : [])]
-  const captainAt = ask ? 1 : 0
-  const askToggle = ask?.toggle
-  const toggleAsk = useCallback(() => {
-    handle.current?.clearSendTo()
-    setToCaptain(false)
-    askToggle?.()
-  }, [askToggle])
+  // from its end: Captain loses its label, then folds into the box's More menu; then Thread does the same.
+  const chips = [...(threads ? [{ slots: 1, labelled: LABELLED.thread }] : []), { slots: 1, labelled: toCaptain ? LABELLED.toCaptain : LABELLED.captain }]
+  const captainAt = threads ? 1 : 0
   const toggleCaptain = useCallback(() => { handle.current?.clearSendTo(); setToCaptain((on) => !on) }, [])
   // A chip on the row: the text takes the caret inside the press, which on a phone brings the keyboard up or keeps it.
-  const pressAsk = useCallback(() => {
-    box.current?.focus()
-    toggleAsk()
-  }, [toggleAsk])
   const pressCaptain = useCallback(() => {
     box.current?.focus()
     toggleCaptain()
   }, [toggleCaptain])
-  const answer = !asking && ask && (ask.busy || ask.unread) ? (ask.busy ? "An answer is on its way" : "A new answer") : null
+  // Thread: the new thread's box takes the caret in the press's own commit (its view focuses as it mounts), so a
+  // phone's keyboard comes up with it.
+  const startThread = threads?.start
+  const pressThread = useCallback(() => {
+    if (startThread) flushSync(startThread)
+  }, [startThread])
+  const answer = threads && (threads.busy || threads.unread) ? (threads.busy ? "An answer is on its way in a thread" : "A new answer in a thread") : null
 
   const submit = useCallback(
     (text: string, attachments: Attachment[]) => {
       setDismissed(false)
-      if (ask?.on) return ask.submit(text)
       if (!toCaptain) return onSubmit(text, attachments)
       const sending = forward.mutateAsync({ content: text, attachments })
       onForwarded?.()
@@ -133,7 +124,7 @@ export const TaskComposer = memo(function TaskComposer({
       sending.then(() => setToCaptain(false), () => {})
       return sending
     },
-    [toCaptain, onSubmit, forward.mutateAsync, onForwarded, ask?.on, ask?.submit],
+    [toCaptain, onSubmit, forward.mutateAsync, onForwarded],
   )
 
   const sendToCaptain = useCallback(() => {
@@ -144,16 +135,6 @@ export const TaskComposer = memo(function TaskComposer({
 
   const hint = useCallback(
     (draft: string) => {
-      if (asking)
-        return (
-          <div data-testid="task-ask-note" className={NOTE}>
-            <span className="flex min-w-0 flex-1 items-start gap-1.5">
-              <LineIcon icon={MessageCircleQuestion} className="h-3 w-3" />
-              <span className="min-w-0 wrap-anywhere">To the Coordinator, aside. The agent doesn't see it.</span>
-            </span>
-            <NoteClose onClose={toggleAsk} box={box} />
-          </div>
-        )
       if (toCaptain)
         return (
           <div data-testid="captain-forward-note" className={NOTE}>
@@ -185,54 +166,50 @@ export const TaskComposer = memo(function TaskComposer({
         </div>
       )
     },
-    [asking, toCaptain, suggest, dismissed, captain, color, task.projectId, task.pendingCount, running, sendToCaptain, toggleAsk, toggleCaptain],
+    [toCaptain, suggest, dismissed, captain, color, task.projectId, task.pendingCount, running, sendToCaptain, toggleCaptain],
   )
 
   return (
     <Composer
-      onDestinationPick={() => { setToCaptain(false); if (asking) askToggle?.() }}
+      onDestinationPick={() => setToCaptain(false)}
       handleRef={handle}
       textareaRef={box}
       className={cx(COMPOSER_FOOTER, "mt-3 @container/composer", className)}
       onSubmit={submit}
       panelRef={panelRef}
-      historyKey={asking ? `task-ask:${task.id}` : `task:${task.id}`}
-      // One draft for the task, so turning "Side question" on or off keeps what's typed.
+      historyKey={`task:${task.id}`}
       draftKey={`task:${task.id}`}
       githubProject={task.projectId}
-      files={!asking}
       hint={hint}
       stop={stop}
       cost={cost}
       // While the agent works, a message to it waits for the turn's end.
       sendLabel={queues ? "Queue message" : undefined}
       sendIcon={queues ? ListPlus : undefined}
-      icon={asking ? <ComposerIcon kind="side-question" label="Side question to the Coordinator about this task" /> : <TaskComposerIcon task={task} captain={toCaptain ? captain : null} />}
+      icon={<TaskComposerIcon task={task} captain={toCaptain ? captain : null} />}
       tools={
         <>
-          {ask && (
+          {threads && (
             <RowChip
               tool={0}
-              data-testid="task-ask-toggle"
-              aria-pressed={asking}
-              onClick={pressAsk}
-              title={asking ? "Asking the Coordinator aside: tap to message the task's agent again" : "Ask the Coordinator about this task in a side thread. The agent doesn't see it and keeps working"}
-              className={cx(CHIP, "relative", asking ? "bg-yard-500/15 text-yard-200 ring-1 ring-yard-500/40" : "text-zinc-500 hover:text-zinc-200")}
+              data-testid="task-thread-start"
+              onClick={pressThread}
+              title={`Ask the ${captain} about this task in a thread beside it. Read-only: the agent isn't interrupted`}
+              className={cx(CHIP, "relative text-zinc-500 hover:text-zinc-200")}
             >
               <MessageCircleQuestion className="h-3.5 w-3.5 text-yard-400" aria-hidden />
-              <ChipLabel tool={0}>Side question</ChipLabel>
-              {!asking && (ask.busy || ask.unread) && (
+              <ChipLabel tool={0}>Thread</ChipLabel>
+              {answer && (
                 <span
-                  data-testid="task-ask-dot"
+                  data-testid="task-thread-dot"
                   role="img"
-                  aria-label={ask.busy ? "An answer is on its way" : "A new answer"}
-                  className={cx("absolute top-1 right-1 h-1.5 w-1.5 rounded-full pointer-coarse:top-2.5 pointer-coarse:right-1.5", ask.busy ? cx(WORKING_PULSE, "bg-sky-400") : "bg-yard-400")}
+                  aria-label={answer}
+                  className={cx("absolute top-1 right-1 h-1.5 w-1.5 rounded-full pointer-coarse:top-2.5 pointer-coarse:right-1.5", threads.busy ? cx(WORKING_PULSE, "bg-sky-400") : "bg-yard-400")}
                 />
               )}
             </RowChip>
           )}
-          {showCaptain && (
-            <RowChip
+          <RowChip
               tool={captainAt}
               data-testid="captain-target"
               aria-pressed={toCaptain}
@@ -247,26 +224,23 @@ export const TaskComposer = memo(function TaskComposer({
               <CaptainIcon projectId={task.projectId} style={projectColorStyle(color)} className={cx("h-3.5 w-3.5", color ? "text-(--pc)" : "text-zinc-300")} />
               <ChipLabel tool={captainAt}>{toCaptain ? "To Captain" : "Captain"}</ChipLabel>
             </RowChip>
-          )}
         </>
       }
       toolsMenu={
         chips.length ? (
           <>
-            {ask && (
+            {threads && (
               <ChipLine
                 tool={0}
-                data-testid="more-task-ask"
+                data-testid="more-task-thread"
                 icon={MessageCircleQuestion}
-                label="Side question"
-                detail={asking ? "On: asking the Coordinator aside" : (answer ?? "Ask the Coordinator aside")}
-                aria-pressed={asking}
-                onToggle={toggleAsk}
-                box={box}
+                label="Thread"
+                detail={answer ?? `Ask the ${captain} beside the task`}
+                onToggle={pressThread}
+                box={null}
               />
             )}
-            {showCaptain && (
-              <ChipLine
+            <ChipLine
                 tool={captainAt}
                 data-testid="more-captain-target"
                 icon={captainIconFor(task.projectId)}
@@ -276,16 +250,13 @@ export const TaskComposer = memo(function TaskComposer({
                 onToggle={toggleCaptain}
                 box={box}
               />
-            )}
           </>
         ) : undefined
       }
       toolSlots={chips}
-      toolsDot={answer ? { label: answer, className: ask?.busy ? "bg-sky-400" : "bg-yard-400" } : null}
+      toolsDot={answer ? { label: answer, className: threads?.busy ? "bg-sky-400" : "bg-yard-400" } : null}
       placeholder={
-        asking
-          ? "Ask about this task…"
-          : toCaptain
+        toCaptain
           ? `Message the ${captain}…`
           : task.status === "needs_input"
             ? "Answer the agent…"
@@ -293,7 +264,7 @@ export const TaskComposer = memo(function TaskComposer({
               ? "Queue a message…"
               : "Send feedback or a follow-up…"
       }
-      label={asking ? "Side question about this task" : toCaptain ? "Message the Captain" : "Message this task"}
+      label={toCaptain ? "Message the Captain" : "Message this task"}
     />
   )
 })
@@ -332,7 +303,7 @@ function ChipLabel({ tool, children }: { tool: number; children: string }) {
 }
 
 /** A chip's line in the box's More menu, where it goes when the row is too narrow: it toggles, then closes the menu. */
-function ChipLine({ tool, onToggle, box, ...line }: Omit<ComponentProps<typeof ComposerMenuItem>, "onClick"> & { tool: number; onToggle: () => void; box: RefObject<HTMLTextAreaElement | null> }) {
+function ChipLine({ tool, onToggle, box, ...line }: Omit<ComponentProps<typeof ComposerMenuItem>, "onClick"> & { tool: number; onToggle: () => void; box: RefObject<HTMLTextAreaElement | null> | null }) {
   const close = useCloseMore()
   const fold = useToolFold(tool)
   return (
@@ -340,10 +311,11 @@ function ChipLine({ tool, onToggle, box, ...line }: Omit<ComponentProps<typeof C
       {...line}
       className={inMenu(fold)}
       onClick={() => {
-        onToggle()
         close()
-        // The text is where the next message goes (a keyboard user's focus was in the menu).
-        box.current?.focus()
+        onToggle()
+        // The text is where the next message goes (a keyboard user's focus was in the menu); `box` null: the press
+        // focuses a box of its own (Thread).
+        box?.current?.focus()
       }}
     />
   )

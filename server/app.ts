@@ -53,7 +53,7 @@ import { HOOK_ACTIONS, HOOK_SOURCES, HOOK_TEMPLATES, HOOK_TRIGGERS } from "../sh
 import { DEFAULT_OWNER_NAME } from "../shared/owner.js"
 import { NOTE_BUDGET_LIMITS } from "../shared/notes.js"
 import { DEFAULT_PROVIDERS, RUNNERS, type Runner } from "../shared/runner.js"
-import { AGENT_CLIS } from "../shared/agentCli.js"
+import { AGENT_CLIS, MANAGER_CLIS } from "../shared/agentCli.js"
 import { harnessDefaults } from "../shared/harnessDefaults.js"
 import { hasOwnCodexLogin, serverCodexHome } from "./chatAgent.js"
 import { limitState, limitsReport } from "./loginLimits.js"
@@ -158,6 +158,13 @@ const machineFields = {
   dir: z.string().trim().max(300).optional(),
   enabled: z.boolean().optional(),
 }
+
+/** A thread's own harness, model and effort (server/sideThreads.ts checkPicks says what each may be). */
+const threadPicksSchema = z.object({
+  harness: z.enum(MANAGER_CLIS).nullish(),
+  model: z.string().trim().max(200).nullish(),
+  effort: z.enum(EFFORTS).nullish(),
+})
 
 const schemas = {
   machine: z.object({ ...machineFields, test: z.boolean().optional() }).strict(),
@@ -312,7 +319,11 @@ const schemas = {
     quote: z.string().trim().max(MAX_QUOTE_CHARS).optional(),
     question: z.string().trim().min(1).max(MAX_QUESTION_CHARS),
     messageId: idSchema,
+    /** Its own harness, model and effort; left out or null: its chat's (and Settings › Quick questions). */
+    picks: threadPicksSchema.optional(),
   }),
+  /** A thread's harness, model and effort (null: its chat's). */
+  sideThreadPicks: threadPicksSchema,
   sideThreadMessage: z.object({ id: idSchema, content: z.string().trim().min(1).max(MAX_QUESTION_CHARS) }),
   sideThreadResolve: z.object({ resolved: z.boolean().default(true) }),
   sideThreadRoute: z.object({ to: z.enum(["thread", "agent", "chat"]) }),
@@ -1995,6 +2006,13 @@ export function createBoxYard(
   const threadChat = (v: unknown) => (typeof v === "string" && v ? v : null)
   api.get("/threads", (req, res) => {
     res.json(threads.list(threadChat(req.query.projectId)))
+  })
+  // What a new thread on the chat runs on (its picker's Default).
+  api.get("/threads/defaults", (req, res) => {
+    res.json(threads.defaults(threadChat(req.query.projectId)))
+  })
+  api.post("/threads/:id/picks", (req, res) => {
+    res.json(threads.configure(req.params.id!, parse(schemas.sideThreadPicks, req.body)))
   })
   api.post("/threads", (req, res) => {
     const body = parse(schemas.sideThread, req.body)

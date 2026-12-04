@@ -152,7 +152,7 @@ export function SelectionToTask({
   }
 
   const actions = [
-    ...(askAnchor ? [{ key: "ask", icon: MessageCircleQuestion, label: "Ask", title: "Ask about the selected text in a side thread", run: askAbout, popup: undefined }] : []),
+    ...(askAnchor ? [{ key: "ask", icon: MessageCircleQuestion, label: "Ask", title: "Ask about the selected text in a thread", run: askAbout, popup: undefined }] : []),
     ...(source ? [{ key: "task", icon: ListPlus, label: "Create task", title: `Create a task from the selected text: ${selectionTarget(source)} gets it`, run: createTask, popup: "dialog" as const }] : []),
   ]
 

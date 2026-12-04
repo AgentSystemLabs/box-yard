@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import type { DB } from "./db.js"
 import type { ArchiveKind } from "./archive.js"
 import { redactPrivateKeys, redactValues } from "./redact.js"
-import { BOX_SIZES, TASK_STATUSES, WAIT_FIXES, shouldNotify, weakerSource } from "../shared/types.js"
+import { BOX_SIZES, EFFORTS, TASK_STATUSES, WAIT_FIXES, shouldNotify, weakerSource } from "../shared/types.js"
 import { activityLine } from "../shared/activity.js"
 import { normalizeQuestions, type AskQuestion } from "../shared/askQuestions.js"
 import { todaysRaise } from "./cloudLimit.js"
@@ -11,7 +11,7 @@ import { parsePriority, type TaskPriority } from "../shared/priority.js"
 import { normalizeRunner, parseRunsOn, type Runner } from "../shared/runner.js"
 import { normalizeLabel } from "../shared/machines.js"
 import { DEFAULT_IDENTITY_ID } from "../shared/identities.js"
-import { DEFAULT_AGENT_CLI, isAgentCli, type AgentCli } from "../shared/agentCli.js"
+import { DEFAULT_AGENT_CLI, isAgentCli, isManagerCli, type AgentCli } from "../shared/agentCli.js"
 import { isProjectColor, type ProjectColor } from "../shared/projectColors.js"
 import { isCaptainIcon, type CaptainIconId } from "../shared/captainIcons.js"
 import { PROJECT_ICON_FILE, projectIconUrl } from "../shared/projectIcons.js"
@@ -69,6 +69,7 @@ import type {
   SideThreadKind,
   SideThreadMessage,
   SideThreadRole,
+  ThreadPicks,
   Task,
   TaskModel,
   WaitFor,
@@ -100,12 +101,17 @@ interface SideThreadRow {
   seen_at: number | null
   replies: number
   last_answer_at: number | null
+  harness: string | null
+  model: string | null
+  effort: string | null
+  first_ask: string | null
 }
 
 /** A thread row with its reply count and newest answer, for sideThreadFrom. */
 const SIDE_THREAD_SELECT = `SELECT t.*,
   (SELECT COUNT(*) FROM side_thread_messages m WHERE m.thread_id = t.id AND m.role IN ('user', 'assistant')) AS replies,
-  (SELECT MAX(m.created_at) FROM side_thread_messages m WHERE m.thread_id = t.id AND m.role IN ('assistant', 'error')) AS last_answer_at
+  (SELECT MAX(m.created_at) FROM side_thread_messages m WHERE m.thread_id = t.id AND m.role IN ('assistant', 'error')) AS last_answer_at,
+  (SELECT substr(m.content, 1, 200) FROM side_thread_messages m WHERE m.thread_id = t.id AND m.role = 'user' ORDER BY m.created_at ASC, m.rowid ASC LIMIT 1) AS first_ask
   FROM side_threads t`
 
 /** busy is the runner's to say (SideThreads.decorate); a row alone is never busy. */
@@ -124,6 +130,10 @@ function sideThreadFrom(r: SideThreadRow): SideThread {
     resolvedAt: r.resolved_at,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+    harness: isManagerCli(r.harness) ? r.harness : null,
+    model: r.model || null,
+    effort: (EFFORTS as readonly string[]).includes(r.effort ?? "") ? (r.effort as Effort) : null,
+    ...(r.first_ask ? { title: r.first_ask } : {}),
   }
 }
 
@@ -3000,15 +3010,20 @@ export class Store {
     return rows.map((r) => ({ id: r.id, role: r.role, content: r.content, meta: json(r.meta_json, null), createdAt: r.created_at }))
   }
 
-  createSideThread(input: { id?: string; projectId: string | null; anchorId: string; quote: string; sessionId: string; kind?: SideThreadKind; parentId?: string | null }): SideThread {
+  createSideThread(input: { id?: string; projectId: string | null; anchorId: string; quote: string; sessionId: string; kind?: SideThreadKind; parentId?: string | null; picks?: ThreadPicks }): SideThread {
     const now = Date.now()
     const id = input.id ?? newId("thr")
     this.db
       .prepare(
-        "INSERT INTO side_threads (id, project_id, anchor_id, kind, parent_id, quote, session_id, started, context, created_at, updated_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?)",
+        "INSERT INTO side_threads (id, project_id, anchor_id, kind, parent_id, quote, session_id, started, context, created_at, updated_at, seen_at, harness, model, effort) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?, ?)",
       )
-      .run(id, input.projectId, input.anchorId, input.kind ?? "ask", input.parentId ?? null, input.quote, input.sessionId, now, now, now)
+      .run(id, input.projectId, input.anchorId, input.kind ?? "ask", input.parentId ?? null, input.quote, input.sessionId, now, now, now, input.picks?.harness ?? null, input.picks?.model ?? null, input.picks?.effort ?? null)
     return this.getSideThread(id)!
+  }
+
+  /** A thread's own harness, model and effort (null: its chat's). Its next turn runs on them. */
+  setSideThreadPicks(id: string, picks: ThreadPicks) {
+    this.db.prepare("UPDATE side_threads SET harness = ?, model = ?, effort = ? WHERE id = ?").run(picks.harness ?? null, picks.model ?? null, picks.effort ?? null, id)
   }
 
   /** The threads asked from inside this one (parent_id), oldest first. */
@@ -3054,9 +3069,9 @@ export class Store {
   }
 
   /** The thread's Claude session, and whether a run has created it yet. */
-  sideThreadSession(id: string): { sessionId: string; started: boolean } | null {
-    const r = this.db.prepare("SELECT session_id, started FROM side_threads WHERE id = ?").get(id) as { session_id: string; started: number } | undefined
-    return r ? { sessionId: r.session_id, started: r.started === 1 } : null
+  sideThreadSession(id: string): { sessionId: string; started: boolean; cli: string | null } | null {
+    const r = this.db.prepare("SELECT session_id, started, session_cli FROM side_threads WHERE id = ?").get(id) as { session_id: string; started: number; session_cli: string | null } | undefined
+    return r ? { sessionId: r.session_id, started: r.started === 1, cli: r.session_cli } : null
   }
 
   /** A chat's side threads, oldest first. */
@@ -3070,10 +3085,10 @@ export class Store {
   }
 
   /** A run created the thread's session (and how it got its context). */
-  startSideThread(id: string, context: "fork" | "summary", sessionId?: string) {
+  startSideThread(id: string, context: "fork" | "summary", sessionId?: string, cli?: string) {
     this.db
-      .prepare("UPDATE side_threads SET started = 1, context = ?, session_id = COALESCE(?, session_id), updated_at = ? WHERE id = ?")
-      .run(context, sessionId ?? null, Date.now(), id)
+      .prepare("UPDATE side_threads SET started = 1, context = ?, session_id = COALESCE(?, session_id), session_cli = COALESCE(?, session_cli), updated_at = ? WHERE id = ?")
+      .run(context, sessionId ?? null, cli ?? null, Date.now(), id)
   }
 
   deleteSideThread(id: string): boolean {

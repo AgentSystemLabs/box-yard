@@ -261,7 +261,7 @@ function ModelList({ rows, total }: { rows: SpendModel[]; total: number }) {
   )
 }
 
-const KIND_LABEL: Record<string, string> = { compact: "Compaction", context: "Context check", thread: "Side thread" }
+const KIND_LABEL: Record<string, string> = { compact: "Compaction", context: "Context check", thread: "Thread" }
 const runLabel = (r: SpendRun) => KIND_LABEL[r.kind] ?? (r.turn !== null ? `Turn ${r.turn}` : "Turn")
 const harnessLabel = (h: AgentCli) => AGENT_CLI_LABEL[h] ?? h
 
