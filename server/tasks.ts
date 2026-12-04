@@ -59,7 +59,7 @@ import { PrDetailsSource } from "./prDetails.js"
 import { PrCommentTracker } from "./prComments.js"
 import { GithubRest, IssueCloser, restPrState } from "./mergeFollowUp.js"
 import { prMark, quietAgentWake, taskTrigger, turnTrigger } from "./turnTrigger.js"
-import { isCopiedDefaultRoute, loadRouting, resolveAgentRoute } from "./routing.js"
+import { resolveAgentRoute } from "./routing.js"
 import { layerSource, type DefaultSource, type ProjectDefaults } from "./projectDefaults.js"
 import { NEXT_STEPS_META_KEY, parseNextSteps } from "../shared/nextSteps.js"
 import { isQuietRun, noopBlockers, type RunEvidence } from "../shared/quiet.js"
@@ -869,7 +869,7 @@ export class TaskManager {
     this.store.nextTurnModel = (row) => {
       const project = this.store.getProject(row.project_id)
       if (!project) return null
-      const { model, effort } = this.agentSettings(row, project)
+      const { model, effort } = this.agentSettings(row)
       return { model, effort }
     }
     this.provider = deps.provider
@@ -1110,7 +1110,6 @@ export class TaskManager {
 
   /** After a restart: re-attach to running turns and requeue half-started ones. */
   private recover() {
-    this.forgetCopiedRoutes()
     // A resize can't pick up where it left off: say so. Its new box (if it got that far) holds no work yet.
     for (const box of this.store.listBoxes()) {
       const r = this.resizeReport(box.id)
@@ -6483,7 +6482,7 @@ export class TaskManager {
       const connectors = await perfSpan(taskId, "launch.connectors", () => this.turnConnectors(row, project.id, boxId))
       const taskJson = this.taskJson(row, project, boxId, signing, author, login, connectors)
       if (taskJson.agent === "codex") await this.codexModels.get()
-      const { route, ...agent } = this.agentSettings(row, project)
+      const { route, ...agent } = this.agentSettings(row)
       if (taskJson.agent === "codex" && !agent.model && isCodexSolAlias(route.model)) {
         throw new BadRequestError("The Codex catalog has no versioned Sol model. Choose an exact model or use the Codex settings default.")
       }
@@ -6770,7 +6769,7 @@ export class TaskManager {
     let effort: Effort | null = null
     let effortFrom: DefaultSource = "Settings"
     try {
-      const turn = this.agentSettings({ agent_cli: agent, model: null, effort: null, routing_rule: null, routing_reason: null, context_window: null }, project)
+      const turn = this.agentSettings({ agent_cli: agent, model: null, effort: null, routing_rule: null, routing_reason: null, context_window: null })
       model = turn.model
       // A model the harness can't run gives way to its Settings model (agentSettings), so it no longer comes from the route.
       modelFrom = turn.model === turn.route.model ? layerSource(turn.route.modelFrom) : "Settings"
@@ -6792,8 +6791,8 @@ export class TaskManager {
     }
   }
 
-  /** Model, effort, route and auto-compact window for a turn, from the task, routing YAML and saved settings (read fresh each turn; precedence in resolveAgentRoute). */
-  private agentSettings(row: Pick<TaskRow, "agent_cli" | "model" | "effort" | "routing_rule" | "routing_reason" | "context_window">, project: NonNullable<ReturnType<Store["getProject"]>>) {
+  /** Model, effort, route and auto-compact window for a turn, from the task and saved settings (read fresh each turn; precedence in resolveAgentRoute). */
+  private agentSettings(row: Pick<TaskRow, "agent_cli" | "model" | "effort" | "routing_rule" | "routing_reason" | "context_window">) {
     const { settings: s, sources } = this.settings.info()
     const cli = taskAgentCli(row)
     const codex = cli === "codex"
@@ -6801,8 +6800,6 @@ export class TaskManager {
     const opencode = cli === "opencode"
     const route = resolveAgentRoute({
       task: { model: row.model, effort: row.effort, routingRule: row.routing_rule, routingReason: row.routing_reason },
-      config: loadRouting(this.c.dataDir, s).config,
-      project,
       settings: opencode ? { agentModel: s.agentOpencodeModel, agentEffort: "orchestrator" } : codex ? { agentModel: s.agentCodexModel, agentEffort: s.agentCodexEffort } : cursor ? { agentModel: s.agentCursorModel, agentEffort: s.agentEffort } : s,
       sources: opencode ? { agentModel: sources.agentOpencodeModel, agentEffort: "default" } : codex ? { agentModel: sources.agentCodexModel, agentEffort: sources.agentCodexEffort } : cursor ? { agentModel: sources.agentCursorModel, agentEffort: sources.agentEffort } : sources,
       builtinEffort: codex ? DEFAULT_CODEX_EFFORT : DEFAULT_EFFORT,
@@ -10008,8 +10005,8 @@ export class TaskManager {
   }
 
   /**
-   * What a new task stores as its route: only the explicit choices in create_task. Project routes, Settings and the
-   * routing YAML's defaults/fallback are resolved every turn (agentSettings), so a later change still reaches it.
+   * What a new task stores as its route: only the explicit choices in create_task. Settings and the built-in default
+   * are resolved every turn (agentSettings), so a later change still reaches it.
    */
   private initialRoute(input: { model?: string | null; effort?: Effort | null; routingRule?: string | null; routingReason?: string | null }) {
     return {
@@ -10017,17 +10014,6 @@ export class TaskManager {
       effort: input.effort ?? null,
       routingRule: input.routingRule ?? null,
       routingReason: input.routingReason ?? null,
-    }
-  }
-
-  /** Clear routes that older versions copied from the routing YAML onto task rows (#44), so Settings reaches those tasks again. */
-  private forgetCopiedRoutes() {
-    const config = loadRouting(this.c.dataDir, this.settings.get()).config
-    if (!config) return
-    for (const row of this.store.listTaskRows()) {
-      const project = this.store.getProject(row.project_id)
-      if (!project || !isCopiedDefaultRoute(config, project, row)) continue
-      this.store.updateTask(row.id, { model: null, effort: null, routingRule: null, routingReason: null }, { quiet: true, touch: false })
     }
   }
 

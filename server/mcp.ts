@@ -189,8 +189,8 @@ const modelBase = z
 const modelSchema = modelBase.describe("A harness model id; omit it for the harness defaults (Task options)")
 const routingRuleBase = z.string().trim().min(1).max(120).optional()
 const routingReasonBase = z.string().trim().min(1).max(500).optional()
-const routingRuleSchema = routingRuleBase.describe("Routing rule name/id that selected this model and effort")
-const routingReasonSchema = routingReasonBase.describe("Short reason this request matches the rule")
+const routingRuleSchema = routingRuleBase.describe("Optional short label for what picked this model and effort (e.g. owner-request)")
+const routingReasonSchema = routingReasonBase.describe("Short reason for this model and effort")
 const routeParams = { model: modelSchema, effort: effortSchema, routing_rule: routingRuleSchema, routing_reason: routingReasonSchema }
 const relatedTasksSchema = z.array(z.string()).optional().describe("Earlier tasks whose summary, branch and PR go into the new agent's prompt")
 /** The most tasks one create_tasks call starts. */

@@ -56,11 +56,11 @@ All 43 pre-existing documentation files are listed below, including instructions
 
 ## Examples, configuration and linked scripts
 
-Also inspected `.env.example`, `docs/routing.example.yaml`, `package.json`, `package-lock.json`, `Dockerfile`, `docker-compose.yml`, `docker/Dockerfile`, `docker/gitconfig`, `runpod/Dockerfile`, and provider initialization/watchdog scripts. Environment examples now match the pool ceiling (50), idle retirement (30 minutes), trusted-origin replacement semantics and neutral git author examples. Token setup recommends separate credentials restricted to each project’s single repository.
+Also inspected `.env.example`, `package.json`, `package-lock.json`, `Dockerfile`, `docker-compose.yml`, `docker/Dockerfile`, `docker/gitconfig`, `runpod/Dockerfile`, and provider initialization/watchdog scripts. Environment examples now match the pool ceiling (50), idle retirement (30 minutes), trusted-origin replacement semantics and neutral git author examples. Token setup recommends separate credentials restricted to each project’s single repository.
 
 The linked script paths were checked against tracked files and their command-line parsing, including `yard`, deploy/snapshot/password/yardctl scripts, fake CLIs, provider smoke scripts, Codex protocol/runner checks, UI checks and the performance scripts. The two history benchmark scripts now select the explicit Jump to day control, while retaining compatibility with historical date-button activation. Shell entry points were syntax-checked without executing provisioning, installation, login or destructive commands. Placeholder paths, API payload sketches and PR-template placeholders are examples, not runnable commands verbatim.
 
-`docs/routing.example.yaml` was parsed with `yaml` and accepted by the exported `routingConfigSchema` in `server/routing.ts`. All literal `npm run` script names resolve in `package.json`. Markdown relative links, anchors and explicit repository source/script path mentions were checked. Historical commit IDs, legacy `boxyard/*` branches and `refs/boxyard/wip` recovery refs are intentional history/mechanism names; no retired repository URL was found. Public links and examples use Box Yard / `AgentSystemLabs/box-yard`.
+All literal `npm run` script names resolve in `package.json`. Markdown relative links, anchors and explicit repository source/script path mentions were checked. Historical commit IDs, legacy `boxyard/*` branches and `refs/boxyard/wip` recovery refs are intentional history/mechanism names; no retired repository URL was found. Public links and examples use Box Yard / `AgentSystemLabs/box-yard`.
 
 ## Main corrections
 

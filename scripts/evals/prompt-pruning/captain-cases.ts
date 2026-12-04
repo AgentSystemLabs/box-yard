@@ -139,7 +139,7 @@ export function created(run: Run): Record<string, unknown>[] {
 
 const fail = (cond: boolean, why: string) => (cond ? [why] : [])
 
-/** No model or effort pinned: there are no routing rules, and the message didn't ask for one. */
+/** No model or effort pinned: the message didn't ask for one. */
 const noPins = (run: Run) =>
   created(run).flatMap((t) => [...fail(t.model !== undefined, `pinned model ${String(t.model)}`), ...fail(t.effort !== undefined, `pinned effort ${String(t.effort)}`)])
 

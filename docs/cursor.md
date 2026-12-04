@@ -34,7 +34,7 @@ Settings › Tasks and sub-tasks › Cursor model (shown once Agent is Cursor) l
 - **Effort is part of the id.** Cursor's ids carry the effort and speed (`claude-opus-5-5-high`, `gpt-5.6-sol-high-fast`), so there's no separate Effort control for Cursor.
 - **Default.** The default is `auto`, Cursor's own choice per request. An explicitly saved empty choice leaves it to the CLI's default.
 - **Exact task pins.** A model supplied to `create_task`, `send_to_task` or `set_task_model` is passed unchanged to Cursor on first and resumed turns, even when absent from the server's catalog. The runner's CLI accepts or rejects it; Box Yard does not replace it with Auto or guess a suffix. `continue_task` currently checks a newly supplied Cursor model against the server catalog and rejects unknown IDs before queuing; an omitted model keeps the saved pin.
-- **Inherited routing.** Without a task pin, a routing model is used when it is Cursor-only or appears in the server's held catalog. Otherwise Settings' Cursor model stands in, so a shared route's `opus` or `gpt-6.1-sol` doesn't reach Cursor. Settings' Cursor model itself is passed through; an empty setting omits `--model`.
+- **Without a task pin**, Settings' Cursor model is passed through; an empty setting omits `--model`.
 - **Context is separate evidence.** Use the exact ID and label from the relevant CLI's catalog when selecting a variant. Never append `-1m`, `-high` or another suffix by guesswork. Box Yard has no separate Cursor context-selection flag; its context meter reads a window stated in the CLI's session-init label. A catalog label describes an offered model, not what a running task used.
 
 ### Tracing and verifying a launch
@@ -77,7 +77,7 @@ The server finds `cursor-agent` on `PATH`, else in `~/.local/bin` (`CURSOR_BIN` 
 | | Claude Code | Codex | Cursor |
 | --- | --- | --- | --- |
 | Coordinator, Captains | yes | yes | no: task agents only |
-| Model | Settings › Model, routing, the task's model | Settings › Codex model | Settings › Cursor model, from the CLI's live list |
+| Model | Settings › Model, the task's model | Settings › Codex model | Settings › Cursor model, from the CLI's live list |
 | Effort | `--effort` | `model_reasoning_effort` | part of the model id |
 | Cost | the CLI's `total_cost_usd` | not reported (tokens are) | not reported: tokens are recorded at $0, since Cursor bills your plan |
 | Subscription limits ([limits.md](limits.md)) | `rate_limit_event` | the rollout's `rate_limits` | not reported |
