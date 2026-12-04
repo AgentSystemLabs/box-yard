@@ -798,53 +798,6 @@ export function SettingsDialog({
                     />
                   </Row>
                   <CoordinatorEnvRow fid={fid} codex={s.orchestratorCli === "codex"} />
-                  {/* Relay turns switch to a lighter Claude model; a Coordinator on Codex keeps its one model. */}
-                  {s.orchestratorCli !== "codex" && (
-                    <Row
-                      id={fid("orl")}
-                      label="Relay turns"
-                      help="Runs the Coordinator's relay-only turns (woken by task updates and Captain replies, with no message from you) on a model and effort of their own." more="Off by default: another model or effort can't reuse the last turn's prompt cache, so each relay turn sends the whole context again. That's quick and cheap on a small model, slow and costly on a big one. Your own messages always use the model above."
-                      {...row("orchestratorRelay", ["orchestratorRelay.model"])}
-                    >
-                      <div className="space-y-2">
-                        <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
-                          <input
-                            id={fid("orl")}
-                            type="checkbox"
-                            checked={s.orchestratorRelay.enabled}
-                            onChange={(e) => set("orchestratorRelay", { ...s.orchestratorRelay, enabled: e.target.checked })}
-                            data-testid="orchestrator-relay"
-                          />
-                          {s.orchestratorRelay.enabled ? "On: relay turns use this" : "Off: every turn uses the model above"}
-                        </label>
-                        {/* The pickers only while it's on (or its model needs a fix): off, one line says what it would use. */}
-                        {s.orchestratorRelay.enabled || problems["orchestratorRelay.model"] ? (
-                          <>
-                            <ModelPicker
-                              value={s.orchestratorRelay.model}
-                              onChange={(v) => set("orchestratorRelay", { ...s.orchestratorRelay, model: v })}
-                              disabled={!s.orchestratorRelay.enabled}
-                              ariaLabel="Relay turn model"
-                              testId="orchestrator-relay-model"
-                              customInputProps={field("orchestratorRelay.model")}
-                            />
-                            <EffortPicker
-                              value={s.orchestratorRelay.effort}
-                              onChange={(v) => set("orchestratorRelay", { ...s.orchestratorRelay, effort: v as Settings["orchestratorEffort"] })}
-                              model={s.orchestratorRelay.model}
-                              disabled={!s.orchestratorRelay.enabled}
-                              ariaLabel="Relay turn effort"
-                              testId="orchestrator-relay-effort"
-                            />
-                          </>
-                        ) : (
-                          <p className="text-xs text-zinc-500" data-testid="orchestrator-relay-resolved">
-                            Uses {modelName(s.orchestratorRelay.model)} · {EFFORT_LABEL[s.orchestratorRelay.effort]} when on.
-                          </p>
-                        )}
-                      </div>
-                    </Row>
-                  )}
                 </Panel>
               ) : category === "captains" ? (
                 <Panel section="captains">
@@ -952,13 +905,13 @@ export function SettingsDialog({
                     <Row
                       id={fid("acu")}
                       label="Cursor model"
-                      help="The model tasks on Cursor run on, unless the task or its project's Routing YAML entry picks one Cursor has." more="Auto lets Cursor pick per request. Cursor's ids carry the effort, so there's no separate Effort here, and Cursor compacts its context on its own."
+                      help="The model tasks on Cursor run on, unless the task picks one Cursor has." more="Auto lets Cursor pick per request. Cursor's ids carry the effort, so there's no separate Effort here, and Cursor compacts its context on its own."
                       {...row("agentCursorModel")}
                     >
                       <CursorModelSelect id={fid("acu")} value={s.agentCursorModel} onChange={(v) => set("agentCursorModel", v)} testId="agent-cursor-model" />
                     </Row>
                   ) : s.agentCli === "claude" && (
-                    <Row id={fid("am")} label="Model" help="The Claude model each task's agent runs on, unless the task or its project's Routing YAML entry picks one." more="Once saved here or set by an env var, it wins over the YAML's defaults and fallback." {...row("agentModel")}>
+                    <Row id={fid("am")} label="Model" help="The Claude model each task's agent runs on, unless the task picks one." {...row("agentModel")}>
                       <ModelPicker id={fid("am")} value={s.agentModel} onChange={(v) => set("agentModel", v)} testId="agent-model" customInputProps={field("agentModel")} />
                     </Row>
                   )}
@@ -969,13 +922,9 @@ export function SettingsDialog({
                       help={
                         s.agentEffort === "orchestrator"
                           ? "The Coordinator picks an effort in create_task and send_to_task: low for one-command chores, high for real coding."
-                          : "Every agent turn uses this effort, unless the task or its project's Routing YAML entry picks one."
+                          : "Every agent turn uses this effort, unless the task picks one."
                       }
-                      more={
-                        s.agentEffort === "orchestrator"
-                          ? "Without one, Routing YAML or the harness default applies."
-                          : "Once saved here or set by an env var, it wins over the YAML's defaults and fallback."
-                      }
+                      more={s.agentEffort === "orchestrator" ? "Without one, the harness default applies." : undefined}
                       {...row("agentEffort")}
                     >
                       <EffortPicker
@@ -992,7 +941,7 @@ export function SettingsDialog({
                   <Row id={fid("acm")} label="Codex default model" help="Used for Codex tasks without a model override, even when your default agent is another harness." {...row("agentCodexModel")}>
                     <CodexModelSelect id={fid("acm")} value={s.agentCodexModel} onChange={(v) => set("agentCodexModel", v)} testId="agent-codex-model" />
                   </Row>
-                  <Row id={fid("ace")} label="Codex default effort" help={'Used when you ask to “use Codex” or “use Sol” without picking an effort. A task pin or project routing rule can override it.'} {...row("agentCodexEffort")}>
+                  <Row id={fid("ace")} label="Codex default effort" help={'Used when you ask to “use Codex” or “use Sol” without picking an effort. A task pin can override it.'} {...row("agentCodexEffort")}>
                     <EffortPicker
                       id={fid("ace")}
                       cli="codex"
@@ -1001,21 +950,6 @@ export function SettingsDialog({
                       onChange={(v) => set("agentCodexEffort", v as AgentEffort)}
                       lead={<option value="orchestrator">Let the Coordinator decide</option>}
                       testId={s.agentCli === "codex" ? "agent-effort" : "agent-codex-effort"}
-                    />
-                  </Row>
-                  <Row
-                    id={fid("arc")}
-                    label="Routing YAML"
-                    help="Optional rules for task model and effort, also read from routing.yaml in the data directory." more="Each turn the first match wins: the task's own choice, then its project's entry, then Model and Effort above when saved or set by an env var, then defaults, then fallback, then the harness default (OpenCode: provider/model above, no generic effort; Codex: gpt-6.1-sol at extra high; Claude: claude-opus-5-5 at high; Cursor: its Cursor model above, which only takes ids Cursor lists)."
-                    {...row("agentRoutingConfig")}
-                  >
-                    <textarea
-                      id={fid("arc")}
-                      className={cx(inputClass, "min-h-40 resize-y font-mono text-xs leading-5")}
-                      spellCheck={false}
-                      value={s.agentRoutingConfig}
-                      onChange={(e) => set("agentRoutingConfig", e.target.value)}
-                      placeholder={"fallback:\n  model: claude-opus-5-5\n  effort: high\nrules:\n  - name: docs-small-fixes\n    when: docs, typos, small fixes\n    model: claude-haiku-5-5\n    effort: low"}
                     />
                   </Row>
                   <Row

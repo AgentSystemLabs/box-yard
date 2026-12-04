@@ -128,8 +128,6 @@ interface RunAsk {
   trigger?: string | null
   /** The oldest message or update it answers. */
   requestedAt?: number | null
-  /** Only task updates and Captain replies to relay, no message from Cody: Settings' relay model may run it. */
-  relay?: boolean
 }
 
 /** Tell the orchestrator where Cody's attached files are, and how to pass them on. */
@@ -746,7 +744,7 @@ export class Orchestrator {
           this.owner(),
         ),
       ].join("\n\n"),
-      { trigger: "updates", requestedAt, relay: true },
+      { trigger: "updates", requestedAt },
     )
   }
 
@@ -802,13 +800,11 @@ export class Orchestrator {
     return { store: this.store, prs: this.prs, sealed: (t: Task) => this.statusOnly(t.projectId), projectNames: new Map(projects.map((p) => [p.id, p.name])), projectDefaults: defaults }
   }
 
-  /** The model and effort a run uses: Settings' relay pair for a relay-only turn when it's on, else the Coordinator's. */
-  private modelFor(kind: RunKind, ask: RunAsk): { model: string; effort: Effort } {
+  /** The model and effort a run uses: the Coordinator's from Settings. */
+  private modelFor(): { model: string; effort: Effort } {
     const st = this.settings.get()
-    // On Codex every turn runs on its Codex model: the relay pair is a Claude model. "" is Codex's own default.
+    // On Codex every turn runs on its Codex model. "" is Codex's own default.
     if (st.orchestratorCli === "codex") return { model: this.model() ?? "", effort: st.orchestratorEffort }
-    const relay = st.orchestratorRelay
-    if (kind === "turn" && ask.relay && relay.enabled) return { model: relay.model, effort: relay.effort }
     return { model: st.orchestratorModel, effort: st.orchestratorEffort }
   }
 
@@ -909,7 +905,7 @@ export class Orchestrator {
 
   /** Arguments for the claude CLI, by kind of run. Settings are read here, so changes apply from the next run. */
   private claudeArgs(kind: RunKind, sessionId: string, resume: boolean, ask: RunAsk = {}, connectors: SessionConnectors = NO_SESSION_CONNECTORS): string[] {
-    const { model: modelName, effort } = this.modelFor(kind, ask)
+    const { model: modelName, effort } = this.modelFor()
     const session = resume ? ["--resume", sessionId] : ["--session-id", sessionId]
     const model = ["--model", modelName]
     // Every kind of run sends the turn's tools, system prompt and effort, so the summary and /compact passes
@@ -941,7 +937,7 @@ export class Orchestrator {
   /** Box Yard's part of the system prompt. Settings are read here, so changes apply from the next run. */
   private systemPrompt(): string {
     const st = this.settings.get()
-    const base = `${withOwner(ORCHESTRATOR_PROMPT, st.ownerName)}\n\n${routingInstructions(this.c.dataDir, st)}\n\n${this.historyPrompt()}`
+    const base = `${withOwner(ORCHESTRATOR_PROMPT, st.ownerName)}\n\n${routingInstructions(st)}\n\n${this.historyPrompt()}`
     return st.orchestratorCli === "codex" ? `${base}\n\n${codexManagerNote(st.ownerName)}` : base
   }
 
@@ -961,7 +957,7 @@ export class Orchestrator {
   private launch(kind: RunKind, sessionId: string, resume: boolean, ask: RunAsk, login: PickedLogin | null, connectors: SessionConnectors = NO_SESSION_CONNECTORS): ChatLaunch {
     const st = this.settings.get()
     if (st.orchestratorCli === "codex") {
-      const { model, effort } = this.modelFor(kind, ask)
+      const { model, effort } = this.modelFor()
       return codexChatLaunch({
         c: this.c,
         credentials: login && this.logins ? this.logins.codexCredentials(login) : this.settings.credentials,
@@ -1008,7 +1004,7 @@ export class Orchestrator {
       const login = this.cli() === "claude" && this.claudeLogin() ? null : (this.logins?.pick({ harness: this.cli(), holder: "coordinator", resume: resume || kind !== "turn" }) ?? null)
       const launch = this.launch(kind, sessionId, resume, ask, login, connectors)
       const cliName = launch.cli === "codex" ? `codex (${this.c.codexBin})` : `claude (${this.c.claudeBin})`
-      const { model: runModel, effort } = this.modelFor(kind, ask)
+      const { model: runModel, effort } = this.modelFor()
       const clock = new TurnClock()
 
       let child: ChildProcess

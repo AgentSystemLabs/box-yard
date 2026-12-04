@@ -224,13 +224,6 @@ export interface Task {
    * Null or absent: GitHub hasn't been asked yet, or Settings › New PR comments is off.
    */
   prNewComments?: number | null
-  /**
-   * The pull request this task reviews (shared/reviewPr.ts), from its create call or its title and prompt. It is never
-   * the task's own PR: no Merge PR, hooks, pr_ready or Done-on-merge, and Box Yard never pushes to it. Null: none.
-   */
-  reviewPrUrl?: string | null
-  /** Its state on GitHub (the PR poll); null until asked, or when there's none. */
-  reviewPrState?: PrState | null
   previews: PreviewLink[]
   question: string | null
   /**
@@ -286,7 +279,7 @@ export interface Task {
   claudeCostUsd: number
   /** Claude Code tokens recorded for this task's turns. */
   claudeTokens: number
-  /** Routing rule name or id that picked the current model/effort, if any. */
+  /** Short label for what picked the task's explicit model/effort (e.g. an owner request), if any. */
   routingRule: string | null
   /** Short explanation of why that route was picked. */
   routingReason: string | null
@@ -863,18 +856,6 @@ export const SIZE_DEFAULTS: Record<WorkerSize, { slotsPerBox: number; maxResiden
   large: { slotsPerBox: 4, maxResidentPerBox: 18 },
 }
 
-/**
- * Relay-only Coordinator turns (woken by task updates and Captain replies, with no message from Cody) on another
- * model or effort. Off by default: a different model or effort can't read the turn before's prompt cache, so each
- * relay turn writes the whole context again (cheap and quick on a small model, slow on a big one).
- */
-export interface RelayModel {
-  enabled: boolean
-  model: string
-  effort: Effort
-}
-export const DEFAULT_RELAY_MODEL: RelayModel = { enabled: false, model: "claude-haiku-5-5", effort: "low" }
-
 /** Settings › Coordinator › Quick questions effort: a level, or "" for the effort of the chat the question is in. */
 export type QuickQuestionEffort = (typeof EFFORTS)[number] | ""
 
@@ -941,8 +922,6 @@ export interface Settings {
   orchestratorEffort: Effort
   /** Compacts between turns once usage passes the threshold; writes a log file first. */
   orchestratorAutoCompact: AutoCompact
-  /** A lighter model or effort for the Coordinator's relay-only turns (task updates, no message from Cody); off by default. */
-  orchestratorRelay: RelayModel
   /** The CLI every project's Captain runs on. */
   captainCli: ManagerCli
   /** Model for the per-project Captains, separate from the Coordinator's. */
@@ -990,8 +969,6 @@ export interface Settings {
   agentOpencodeModel: string
   agentCursorModel: string
   agentEffort: AgentEffort
-  /** YAML routing rules the orchestrator uses to choose per-task/per-turn model and effort. */
-  agentRoutingConfig: string
   /** When enabled, passed to the CLI as --autocompact; otherwise the CLI's own default applies. */
   agentAutoCompact: AutoCompact
   /** Upstash Box size used for new worker boxes (a project's preferred size wins). */

@@ -17,8 +17,8 @@ export const SETTINGS_SECTIONS: SectionInfo[] = [
   {
     key: "orchestrator",
     label: "Coordinator",
-    description: "The Coordinator chat's agent, model, effort, env vars and relay turns.",
-    fields: ["orchestratorCli", "orchestratorModel", "orchestratorCodexModel", "orchestratorEffort", "orchestratorRelay"],
+    description: "The Coordinator chat's agent, model, effort and env vars.",
+    fields: ["orchestratorCli", "orchestratorModel", "orchestratorCodexModel", "orchestratorEffort"],
   },
   {
     key: "captains",
@@ -30,7 +30,7 @@ export const SETTINGS_SECTIONS: SectionInfo[] = [
     key: "agents",
     label: "Tasks and sub-tasks",
     description: "Task agent defaults, sub-task limits and what happens when pull requests merge.",
-    fields: ["agentCli", "agentModel", "agentCodexModel", "agentCursorModel", "agentOpencodeModel", "agentCodexEffort", "agentEffort", "agentRoutingConfig", "agentAutoCompact", "subtaskMaxDepth", "subtaskMaxChildren", "autoDoneOnMerge", "closeIssuesOnMerge", "prCommentMinutes"],
+    fields: ["agentCli", "agentModel", "agentCodexModel", "agentCursorModel", "agentOpencodeModel", "agentCodexEffort", "agentEffort", "agentAutoCompact", "subtaskMaxDepth", "subtaskMaxChildren", "autoDoneOnMerge", "closeIssuesOnMerge", "prCommentMinutes"],
   },
   {
     key: "shared",
