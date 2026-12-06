@@ -181,6 +181,38 @@ export function SideThreadPane({ chat, headerClassName = "min-h-12", panel }: { 
   )
 }
 
+/**
+ * Another view in the thread's place beside a Captain's chat (its Pull requests, PullRequests.tsx): the same column at
+ * the threads' saved width from 35.5rem of the `coord` container, a full-height sheet over the chat below it, with no
+ * slide or fade. `onEscape` steps out of it (a level first, then the view).
+ */
+export function ChatSideColumn({ label, testId, onEscape, children }: { label: string; testId: string; onEscape: () => void; children: ReactNode }) {
+  const [aside, setAside] = useState<HTMLElement | null>(null)
+  const container = useElementWidth(aside?.parentElement)
+  const size = useResizable({ key: "box-yard:thread-width", defaultWidth: THREAD_ROOM, min: THREAD_MIN, max: THREAD_MAX, limit: container && threadLimit(container), edge: "left" })
+  return (
+    <aside
+      data-testid={testId}
+      aria-label={label}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return
+        e.stopPropagation()
+        onEscape()
+      }}
+      ref={setAside}
+      style={{ "--thread-w": threadWidthCss(size.width) } as React.CSSProperties}
+      className={cx(
+        "absolute inset-0 z-30 flex flex-col bg-zinc-950 shadow-2xl shadow-black/60",
+        "@min-[35.5rem]/coord:relative @min-[35.5rem]/coord:w-(--thread-w) @min-[35.5rem]/coord:shrink-0 @min-[35.5rem]/coord:overflow-hidden @min-[35.5rem]/coord:shadow-none",
+        "@min-[35.5rem]/coord:border-l @min-[35.5rem]/coord:border-zinc-800",
+      )}
+    >
+      <ResizeHandle {...size.handle} inside className="@min-[35.5rem]/coord:block" />
+      <div className="flex h-full min-h-0 w-full flex-col">{children}</div>
+    </aside>
+  )
+}
+
 /** The thread. Memoized: dragging the panel's edge re-renders the pane on every move. */
 const PaneBody = memo(function PaneBody({ id, chat, open, headerClassName }: { id: string; chat: ThreadChat; open: OpenThread; headerClassName: string }) {
   return <ThreadView key={id} chat={chat} open={open} headerClassName={headerClassName} />
@@ -223,13 +255,16 @@ export type ThreadPlace = "coord" | "task"
 const PANEL_WIDE: Record<ThreadPlace, string> = { coord: "hidden @min-[35.5rem]/coord:grid", task: "hidden @min-[35rem]/taskp:grid" }
 /** ‹ only on a sheet. */
 const BACK_ON_SHEET: Record<ThreadPlace, string> = { coord: "@min-[35.5rem]/coord:hidden", task: "@min-[35rem]/taskp:hidden" }
-const TITLE_PAD: Record<ThreadPlace, string> = { coord: "@min-[35.5rem]/coord:pl-2", task: "@min-[35rem]/taskp:pl-2" }
+export const TITLE_PAD: Record<ThreadPlace, string> = { coord: "@min-[35.5rem]/coord:pl-2", task: "@min-[35rem]/taskp:pl-2" }
 /** Follow up and Resolve say their names where the panel's header has the room (its container); narrower, the icon alone. */
 const LABEL_ROOM = "@min-[24rem]/thread:flex @min-[24rem]/thread:w-auto! @min-[24rem]/thread:items-center @min-[24rem]/thread:gap-1.5 @min-[24rem]/thread:px-2.5"
 
-/** The panel's header: ‹ on a sheet, its heading (`title`), its own buttons (`children`), and × in a column. */
-function PanelHeader({
-  open,
+/**
+ * The panel's header: ‹ on a sheet, its heading (`title`), its own buttons (`children`), and × in a column. `step`: a
+ * level inside the panel (a pull request's detail), whose Back takes the place of both, sheet or column (docs/dismiss.md).
+ */
+export function PanelHeader({
+  expanded = false,
   place,
   className,
   title,
@@ -238,9 +273,10 @@ function PanelHeader({
   onClose,
   closeLabel,
   closeTitle,
+  step,
   children,
 }: {
-  open: OpenThread
+  expanded?: boolean
   place: ThreadPlace
   className: string
   title: ReactNode
@@ -249,16 +285,21 @@ function PanelHeader({
   onClose: () => void
   closeLabel: string
   closeTitle: string
+  step?: { back: () => void; label: string } | null
   children?: ReactNode
 }) {
   return (
     <header className={cx(className, "@container/thread flex shrink-0 items-center gap-1 border-b border-zinc-900 pt-[env(safe-area-inset-top)] pr-[max(0.5rem,env(safe-area-inset-right))] pl-2")}>
       {/* A sheet goes back (to the chat, or the thread this one was asked in); a column closes with the × on the right. */}
-      <DismissButton kind="back" onClick={onBack} label={backLabel} className={open.expanded ? "hidden" : BACK_ON_SHEET[place]} />
+      {step ? (
+        <DismissButton kind="back" onClick={step.back} label={step.label} />
+      ) : (
+        <DismissButton kind="back" onClick={onBack} label={backLabel} className={expanded ? "hidden" : BACK_ON_SHEET[place]} />
+      )}
       {title}
       <div className="flex shrink-0 items-center gap-0.5">
         {children}
-        <DismissButton kind="close" onClick={onClose} label={closeLabel} title={closeTitle} className={open.expanded ? undefined : PANEL_WIDE[place]} />
+        {!step && <DismissButton kind="close" onClick={onClose} label={closeLabel} title={closeTitle} className={expanded ? undefined : PANEL_WIDE[place]} />}
       </div>
     </header>
   )
@@ -464,7 +505,7 @@ export function ThreadView({
   return (
     <div ref={pane} tabIndex={-1} className="relative flex h-full min-h-0 flex-col outline-none">
       <PanelHeader
-        open={open}
+        expanded={open.expanded}
         place={place}
         className={headerClassName}
         onBack={back}

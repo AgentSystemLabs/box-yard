@@ -34,7 +34,8 @@ import type { ProjectColor } from "../../../shared/projectColors"
 import { setTtsInfo } from "./tts"
 import { settleOptimistic } from "./queued"
 import { playSendSound } from "./sendSound"
-import { prNumber } from "./prState"
+import { prNewCommentsOf, prNumber } from "./prState"
+import { isPrHistory, taskPullRequests } from "./taskPullRequests"
 import { fetchLiveState, fetchLog, liveMessage } from "./liveQueries"
 import { reconcileTaskQueue, submissionId, taskMustWait, taskSubmissionWait } from "./taskSubmissions"
 import type {
@@ -202,6 +203,21 @@ export function useRunningTask(projectId: string) {
     (list: Task[]) => {
       const t = list.find((x) => x.projectId === projectId && (x.status === "starting" || x.status === "working"))
       return t ? { id: t.id, title: t.title } : null
+    },
+    [projectId],
+  )
+  return useQuery({ queryKey: keys.tasks, queryFn: fetchTasks, select }).data ?? null
+}
+
+/**
+ * A project's open pull requests (open, draft or not yet reported, as Pull requests' "Open work") for its Captain's PR
+ * button: how many, and how many have comments since they were last opened from Box Yard. Re-renders only when either changes.
+ */
+export function useOpenPullRequests(projectId: string) {
+  const select = useCallback(
+    (list: Task[]) => {
+      const open = taskPullRequests(list, projectId).filter((pr) => !isPrHistory(pr))
+      return { open: open.length, commented: open.filter((pr) => prNewCommentsOf({ ...pr.tasks[0]!, prUrl: pr.url })).length }
     },
     [projectId],
   )

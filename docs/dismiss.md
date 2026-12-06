@@ -112,7 +112,7 @@ what it's based on, and where each surface stands. The shared pieces are in `web
 | Thread over the chat (phone) / beside it (wide) | Back "Back to the chat" / × "Close thread" (one at a time) | closes | — |
 | Settings | × top right (and a footer Close) | closes, asking first about unsaved changes | no history entry of its own (`?settings=` replaces) |
 | Settings › nested dialogs, project settings | × top right, Cancel in the footer | topmost only | — |
-| Pull requests | × on the list; Back "Back to pull requests" on a PR's detail | detail → list → closed | — |
+| Pull requests (a Captain's PR button; beside its chat, wide / over it, phone) | Back "Back to the chat" / × "Close pull requests" on the list (one at a time); Back "Back to pull requests" on a PR's detail | detail → list → closed | — |
 | Files drawer | × | clears the filter first, then closes | backdrop tap |
 | File preview | × "Close" | closes | browser Back (`?preview=`) |
 | Image viewer | × "Close" | closes | backdrop tap |
