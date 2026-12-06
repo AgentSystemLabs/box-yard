@@ -2,8 +2,8 @@
 // `@docker`, `@gpu` (the Default GPU cloud), `@gpu:<cloud>`, `@gpu:<cloud>:<gpu>`, an SSH machine by name,
 // `@label:<label>`); "!" picks the agent CLI (harness) they run on
 // (`!claude`, `!codex`, `!cursor`). Both lists are built from the server's real runners, machines and CLIs (GET /api/run-targets
-// and /api/harness-targets, server/runTargets.ts), never hard-coded, and the composer's Where and Harness buttons
-// pick from the same lists. A pick goes with the message as meta.runsOn / meta.agent (a RunTargetPick), the turn's
+// and /api/harness-targets, server/runTargets.ts), never hard-coded, and the composer's Where button picks from the
+// same list. A pick goes with the message as meta.runsOn / meta.agent (a RunTargetPick), the turn's
 // prompt says so, and the task tools take it as their runs_on / agent for that turn (server/mcp.ts). A runs_on pick's
 // `value` is a runs_on as the task tools take it (resolveRunsOn); an agent pick's is "claude", "codex" or "cursor".
 // In the Coordinator's chat only, "%" picks the project the message is about (`%box-yard`): it goes as meta.project and

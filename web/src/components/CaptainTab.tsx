@@ -1,3 +1,4 @@
+import type { ChatRunsScope } from "./ChatRuns"
 import { useTranscriptHistory } from "../lib/transcriptHistory"
 import { HistoryNavigation } from "./HistoryNavigation"
 // A project's Captain chat: the Captain's transcript as a chat, like the Coordinator panel.
@@ -217,6 +218,7 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
   const selectionSource = useMemo<SelectionTaskSource>(() => ({ kind: "captain", project: { id: project.id, name: project.name } }), [project.id, project.name])
   const lastActive = Math.max(list.at(-1)?.createdAt ?? 0, state.data?.usage.updatedAt ?? 0) || null
   const cost = useMemo(() => captainSpend(project, lastActive, busy), [project, lastActive, busy])
+  const runs = useMemo<ChatRunsScope>(() => ({ kind: "captain", projectId: project.id }), [project.id])
 
   return (
     <ThreadChatProvider value={project.id}>
@@ -298,6 +300,7 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
               historyKey={`captain:${project.id}`}
               stop={stop}
               cost={cost}
+              runs={runs}
               runTargetsProject={project.id}
               className="chat-column overflow-hidden"
             />
@@ -314,6 +317,7 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
               historyKey={`captain:${project.id}`}
               stop={stop}
               cost={cost}
+              runs={runs}
               // As the centre's box (DockComposer.tsx): the Captain's icon in its project's colour.
               target={<ComposerIcon kind="captain" label={`Messaging ${target.label}`} color={color} projectId={project.id} />}
               runTargets

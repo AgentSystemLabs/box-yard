@@ -14,8 +14,12 @@
  * (`@source inline`), every quarter rem from 8 to 36, and `labelFrom`'s for the chips' labels.
  */
 
-/** The groups that can fold, first to fold first. */
-export const FOLD_ORDER = ["picks", "sendTo", "expand", "tools", "attach"] as const
+/**
+ * The groups that can fold, first to fold first. "runs" and "runsShort" never fold: they're the chat's
+ * harness/model/effort readout (ChatRuns.tsx), whose words get shorter: its harness and effort go after Send to, its
+ * model name only after the tools, just before Attach would. Below that only its icon is left.
+ */
+export const FOLD_ORDER = ["picks", "sendTo", "runs", "expand", "tools", "runsShort", "attach"] as const
 export type FoldGroup = (typeof FOLD_ORDER)[number]
 
 /**
@@ -23,7 +27,14 @@ export type FoldGroup = (typeof FOLD_ORDER)[number]
  * have no menu form. A wide button counts as more than one (a chip with its text label).
  * `tools` as a list is one count per tool, in the row's order: they then fold one at a time, the last one first.
  */
-export type RowParts = Record<Exclude<FoldGroup, "tools"> | "fixed", number> & { tools: number | readonly ToolWidth[] }
+export type RowParts = Record<Exclude<FoldGroup, "tools" | "runs" | "runsShort"> | "fixed", number> & {
+  tools: number | readonly ToolWidth[]
+  /**
+   * The readout's words: how many row buttons each of its forms adds to the one before (its icon, in `fixed`), from
+   * the shortest ("Opus 5.5") to the longest ("Claude · Opus 5.5 · High"). Left out: no readout.
+   */
+  runs?: readonly number[]
+}
 
 /** One tool's count: a number, or for a chip with a text label, its count without the label (`slots`) and with it. */
 export type ToolWidth = number | { slots: number; labelled: number }
@@ -37,7 +48,12 @@ export const toolSlots = (tool: ToolWidth) => (typeof tool === "number" ? tool :
  * `tools` is the width from which every tool is on the row, and `tool` each one's own, in the row's order.
  * `label` is, per tool, the width from which it shows its text label (null: it has none).
  */
-export type FoldPlan = Record<FoldGroup | "more", number | null> & { tool: (number | null)[]; label: (number | null)[] }
+export type FoldPlan = Record<Exclude<FoldGroup, "runs" | "runsShort"> | "more", number | null> & {
+  tool: (number | null)[]
+  label: (number | null)[]
+  /** Per readout form, shortest first: the width from which it shows (ChatRuns.tsx's `runsForms`). */
+  runs: number[]
+}
 
 const MIN = 8
 const MAX = 36
@@ -53,18 +69,24 @@ function fitWidth(slots: number, gaps: number): number {
   return quarter(2.75 * slots + 0.75 + gaps)
 }
 
-/** What gives way at a time: a group or one tool folding into More, or one tool's label (`label`) going. */
+/** What gives way at a time: a group or one tool folding into More, or one tool's label (`label`) going (or a readout form). */
 type Step = { group: FoldGroup; slots: number; tool: number; label?: true }
 
 /** `stop`: Stop is on the row (counted in `fixed`), which widens the gaps of Send's group. */
 export function foldPlan(parts: RowParts, { stop = false }: { stop?: boolean } = {}): FoldPlan {
   const each = typeof parts.tools === "number" ? [parts.tools] : parts.tools
-  const plan: FoldPlan = { picks: null, sendTo: null, expand: null, tools: null, attach: null, more: null, tool: each.map(() => null), label: each.map(() => null) }
-  // First to give way first. The tools go from the row's end: each one's label, then the tool itself.
+  const forms = parts.runs ?? []
+  const plan: FoldPlan = { picks: null, sendTo: null, expand: null, tools: null, attach: null, more: null, tool: each.map(() => null), label: each.map(() => null), runs: forms.map(() => MIN) }
+  // First to give way first. The tools go from the row's end: each one's label, then the tool itself. The readout's
+  // longest form goes first, then each shorter one.
   const steps = FOLD_ORDER.flatMap((group): Step[] =>
     group === "tools"
       ? each.flatMap((w, tool): Step[] => [{ group, slots: toolSlots(w), tool }, ...(typeof w === "number" ? [] : [{ group, slots: w.labelled - w.slots, tool, label: true as const }])]).reverse()
-      : [{ group, slots: parts[group], tool: 0 }],
+      : group === "runs"
+        ? forms.map((slots, tool): Step => ({ group, slots, tool, label: true })).slice(1).reverse()
+        : group === "runsShort"
+          ? forms.slice(0, 1).map((slots, tool): Step => ({ group, slots, tool, label: true }))
+          : [{ group, slots: parts[group], tool: 0 }],
   ).filter((s) => s.slots > 0)
   const folds = steps.filter((s) => !s.label)
   // One button gains nothing from folding alone: the More button would take its place. So the first one to fold stays
@@ -72,7 +94,8 @@ export function foldPlan(parts: RowParts, { stop = false }: { stop?: boolean } =
   const held = folds[0] && folds[0].slots <= 1 ? folds[0] : null
   const gap = stop ? 0.5 : 0.25
   const set = (step: Step, rem: number) => {
-    if (step.label) plan.label[step.tool] = rem
+    if (step.group === "runs" || step.group === "runsShort") plan.runs[step.tool] = rem
+    else if (step.label) plan.label[step.tool] = rem
     else if (step.group === "tools") {
       plan.tool[step.tool] = rem
       plan.tools ??= rem

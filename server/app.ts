@@ -235,6 +235,10 @@ const schemas = {
   }),
   note: z.object({ content: z.string().trim().min(1).max(MAX_NOTE_CHARS) }),
   taskPatch: z.object({ stayOpenOnMerge: z.boolean() }).strict(),
+  taskPins: z.object({
+    model: z.string().trim().min(1).max(100).nullable().optional(),
+    effort: z.enum([...EFFORTS, "ultra"]).nullable().optional(),
+  }).strict(),
   taskContinuation: z.object({
     agent: z.enum([...AGENT_CLIS, "default"]).optional(),
     model: z.string().trim().min(1).max(100).nullable().optional(),
@@ -759,6 +763,9 @@ export function createBoxYard(
   // Coordinator sees: status only (docs/identities.md): its summaries, recaps and hook messages leave those projects' content out,
   // and their Captains are told to answer it with state, not content.
   orchestrator.statusOnly = (projectId) => identities.statusOnly(projectId)
+  // A chat's own harness pick (server/chatRuns.ts) holds only while that harness is added.
+  orchestrator.harnessAllowed = (cli) => plugins.has(cli)
+  captains.harnessAllowed = (cli) => plugins.has(cli)
   captains.statusOnly = (projectId) => identities.statusOnly(projectId)
   // A Captain's read-only clone of its repo authenticates like a local-runner task's clone.
   captains.gitAuth = (projectId) => tasks.localGitAuth(projectId)
@@ -917,6 +924,8 @@ export function createBoxYard(
     tasks.prComments.reschedule()
     // Warm Captain processes: off ends them, a new idle time applies to them now, and a new model or login restarts them.
     captains.settingsChanged()
+    // What the Coordinator's chat runs on (its readout's Default) may have changed.
+    orchestrator.settingsChanged()
     return info
   }
   const saveRunpodSettings = (patch: unknown) => {
@@ -971,6 +980,11 @@ export function createBoxYard(
     if (!state.enabled.includes(s.agentCli)) patch.agentCli = harnesses[0]
     if (clouds.length && !state.enabled.includes(s.gpuProvider)) patch.gpuProvider = clouds[0]
     if (Object.keys(patch).length) saveSettings(patch)
+    else {
+      // A chat's pick on a harness that's gone falls back to Settings': their readouts say so.
+      captains.settingsChanged()
+      orchestrator.settingsChanged()
+    }
     const current = setup.defaultProvider()
     if (!current || !defaultProviderAdded(state, current)) {
       const next = DEFAULT_PROVIDERS.find((p) => defaultProviderAdded(state, p))
@@ -1421,6 +1435,12 @@ export function createBoxYard(
     res.json({ ok: true })
   })
   // Stop the Captain's running turn (Captain.stopTurn). `stopped`: false when no turn was running.
+  // What this project's Captain's chat runs on (server/chatRuns.ts): its harness, model and effort, over Settings'.
+  api.post("/projects/:id/captain/picks", (req, res) => {
+    const id = req.params.id!
+    if (!store.getProject(id)) throw new BadRequestError("No such project")
+    res.json(captains.get(id).setChatPicks(parse(schemas.sideThreadPicks, req.body)))
+  })
   api.post("/projects/:id/captain/stop", (req, res) => {
     const id = req.params.id!
     if (!store.getProject(id)) throw new BadRequestError("No such project")
@@ -1550,6 +1570,10 @@ export function createBoxYard(
   })
   api.post("/tasks/:id/retry", (req, res) => {
     res.json(tasks.retryTask(req.params.id!))
+  })
+  // Cody's model and effort pick for a task's next turns, from its chat (null: the project's or Settings' again).
+  api.post("/tasks/:id/model", (req, res) => {
+    res.json(tasks.setTaskPins(req.params.id!, parse(schemas.taskPins, req.body ?? {})))
   })
   api.post("/tasks/:id/continue", async (req, res) => {
     res.json(await tasks.continueTask(req.params.id!, parse(schemas.taskContinuation, req.body ?? {})))
@@ -1994,6 +2018,10 @@ export function createBoxYard(
   })
   api.get("/orchestrator", (_req, res) => {
     res.json(orchestrator.state())
+  })
+  // What the Coordinator's own chat runs on (server/chatRuns.ts): its harness, model and effort, over Settings'.
+  api.post("/orchestrator/picks", (req, res) => {
+    res.json(orchestrator.setChatPicks(parse(schemas.sideThreadPicks, req.body)))
   })
   // The Coordinator's cost breakdown (shared/spendBreakdown.ts): what its composer's running cost opens.
   api.get("/orchestrator/usage", (_req, res) => {

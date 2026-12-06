@@ -498,6 +498,16 @@ export interface ThreadPicks {
   effort?: Effort | null
 }
 
+/**
+ * What the Coordinator's or a Captain's own chat runs on (server/chatRuns.ts): its picks in the chat (null: Settings'),
+ * what its next turn runs on with them, and what it would with none (Settings › Coordinator).
+ */
+export interface ChatRuns {
+  picks: ThreadPicks
+  runs: ThreadRuns
+  defaults: ThreadRuns
+}
+
 export type SideThreadKind = "ask" | "reply" | "task"
 
 export type SideThreadRole = "user" | "assistant" | "tool" | "error"
@@ -1346,6 +1356,8 @@ export interface OrchestratorState {
   lastCompaction: CompactionInfo | null
   compactionsDir: string
   error: string | null
+  /** What its chat runs on (its own picks over Settings). */
+  runs?: ChatRuns
 }
 
 export interface CaptainState {
@@ -1361,6 +1373,8 @@ export interface CaptainState {
   autoTurns?: number
   /** Set while the loop guard holds back automatic wake-ups; queued updates go out when it ends. */
   throttledUntil?: number | null
+  /** What its chat runs on (its own picks over Settings). */
+  runs?: ChatRuns
 }
 
 export interface CaptainCompaction extends CompactionInfo {

@@ -1,3 +1,4 @@
+import type { ChatRunsScope } from "./ChatRuns"
 import { useTranscriptHistory } from "../lib/transcriptHistory"
 import { HistoryNavigation } from "./HistoryNavigation"
 import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react"
@@ -275,6 +276,7 @@ export const ChatPanel = memo(function ChatPanel({ conversation }: { conversatio
               historyKey="coordinator"
               stop={stop}
               cost={cost}
+              runs={COORDINATOR_RUNS}
               runTargetsProject={null}
               className="chat-column overflow-hidden"
             />
@@ -288,6 +290,9 @@ export const ChatPanel = memo(function ChatPanel({ conversation }: { conversatio
     </ThreadChatProvider>
   )
 })
+
+/** The Coordinator's chat's harness, model and effort readout (ChatRuns.tsx). */
+const COORDINATOR_RUNS: ChatRunsScope = { kind: "coordinator" }
 
 /** Messages Cody queued mid-turn. */
 const ChatLines = memo(function ChatLines({ messages, onFollowUp }: { messages: ChatMessage[]; onFollowUp: (message: string) => void }) {

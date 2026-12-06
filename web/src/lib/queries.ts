@@ -50,6 +50,8 @@ import type {
   CaptainMessage,
   CaptainState,
   ChatMessage,
+  ChatRuns,
+  ThreadPicks,
   CoordinatorEnvInfo,
   Effort,
   Health,
@@ -374,8 +376,8 @@ export const useSettings = () =>
     queryFn: () => api<{ defaultTimezone: string; maxUploadMb: number; localDir?: string }>("/api/settings"),
     staleTime: Infinity,
   })
-export const useOrchestratorState = () =>
-  useQuery({ queryKey: keys.orchestrator, queryFn: ({ client }) => fetchLiveState(client, keys.orchestrator, () => api<OrchestratorState>("/api/orchestrator")), staleTime: Infinity })
+export const useOrchestratorState = (o: { enabled?: boolean } = {}) =>
+  useQuery({ queryKey: keys.orchestrator, queryFn: ({ client }) => fetchLiveState(client, keys.orchestrator, () => api<OrchestratorState>("/api/orchestrator")), staleTime: Infinity, enabled: o.enabled })
 /** `enabled` false: no project yet (the Coordinator chat's bottom panel with "All" picked). */
 export const useCaptainState = (projectId: string, o: { enabled?: boolean } = {}) =>
   useQuery({ queryKey: keys.captain(projectId), queryFn: ({ client }) => fetchLiveState(client, keys.captain(projectId), () => api<CaptainState>(`/api/projects/${projectId}/captain`)), staleTime: Infinity, enabled: o.enabled })
@@ -1440,6 +1442,30 @@ export function useSetStayOpenOnMerge() {
 export const useStopTask = () => useTaskAction("stop", stoppedPatch, "stop the task")
 export const useCloseTask = () => useTaskAction("close", () => ({ status: "done" as TaskStatus, question: null }), "close the task")
 export const useRetryTask = () => useTaskAction("retry", () => ({ status: "queued" as TaskStatus, error: null }), "retry the task")
+
+/**
+ * What a Coordinator's (`projectId` null) or Captain's own chat runs on (its readout by the composer, ChatRuns.tsx):
+ * its harness, model and effort over Settings', all null for Settings' again. Its next turn runs there.
+ */
+export function useChatPicks(projectId: string | null) {
+  const qc = useQueryClient()
+  const key = projectId ? keys.captain(projectId) : keys.orchestrator
+  return useMutation({
+    mutationFn: (picks: ThreadPicks) => api<ChatRuns>(projectId ? `/api/projects/${projectId}/captain/picks` : "/api/orchestrator/picks", { body: picks }),
+    onSuccess: (runs) => qc.setQueryData<{ runs?: ChatRuns }>(key, (state) => (state ? { ...state, runs } : state)),
+    onError: fail("Couldn't change what the chat runs on"),
+  })
+}
+
+/** A task's model and effort for its next turns, on the harness it has (null: the project's or Settings' again). */
+export function useTaskPins() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ taskId, ...pins }: { taskId: string; model: string | null; effort: Effort | null }) => api<Task>(`/api/tasks/${taskId}/model`, { body: pins }),
+    onSuccess: (task) => qc.setQueryData<Task[]>(keys.tasks, (list) => upsert(list, task)),
+    onError: fail("Couldn't change the task's model"),
+  })
+}
 
 export function useContinueTask() {
   const qc = useQueryClient()

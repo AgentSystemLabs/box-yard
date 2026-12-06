@@ -33,6 +33,7 @@ export const DockComposer = memo(function DockComposer({
   runTargetsProject,
   stop = null,
   cost = null,
+  runs = null,
 }: {
   jumpStore: JumpStore
   chat: ChatTarget
@@ -53,6 +54,8 @@ export const DockComposer = memo(function DockComposer({
   stop?: ComponentProps<typeof Composer>["stop"]
   /** Whose running cost the box's row shows (Composer `cost`). */
   cost?: ComponentProps<typeof Composer>["cost"]
+  /** What the chat runs on, on the box's row (Composer `runs`). */
+  runs?: ComponentProps<typeof Composer>["runs"]
 }) {
   return (
     <>
@@ -81,6 +84,7 @@ export const DockComposer = memo(function DockComposer({
           runTargetsProject={runTargetsProject}
           stop={stop}
           cost={cost}
+          runs={runs}
           className="relative"
         />
       </div>

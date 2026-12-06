@@ -644,7 +644,7 @@ export function ThreadView({
         toolsMenu={<ThreadPickerLine chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={() => setPicking(true)} />}
         toolSlots={THREAD_TOOLS}
       />
-      {picking && <PickerPanel chat={chat} picks={picks} now={runs} onPick={pick} onClose={() => setPicking(false)} returnFocus={() => (pickerChip.current?.checkVisibility?.() ?? true ? pickerChip.current : input.current)} />}
+      {picking && <PickerPanel chat={chat} picks={picks} now={runs} onPick={(p) => pick(p as ThreadPicks)} onClose={() => setPicking(false)} returnFocus={() => (pickerChip.current?.checkVisibility?.() ?? true ? pickerChip.current : input.current)} />}
     </div>
   )
 }

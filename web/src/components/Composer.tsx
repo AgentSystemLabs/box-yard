@@ -12,6 +12,7 @@ import { useDictation } from "../lib/useDictation"
 import { primeSendSound } from "../lib/sendSound"
 import { browseStep, readHistory, rememberPrompt, type Browse } from "../lib/promptHistory"
 import { attachFiles, draftAttachments, EMPTY_DRAFT, readDraft, releaseFiles, removeFile, retryFile, setDraftFiles, setDraftText, useDraft, useDraftKey, writeDraft } from "../lib/composerDraft"
+import { ChatRunsButton, useChatRunsView, type ChatRunsScope } from "./ChatRuns"
 import { PickButtons, PickConflict, PickMenuItems, PickScope, RunTargetList, RunTargetPanel, useChatPicks, type ChatPicks } from "./RunTargetMenu"
 import { ComposerMenuItem, MoreButton, MoreMenu, ToolFolds, useMoreMenu, type MoreDot } from "./ComposerMenu"
 import { foldPlan, inMenu, onRow, toolSlots as bareSlots, type ToolWidth } from "../lib/composerRow"
@@ -71,8 +72,9 @@ const NO_TAGS: TextTag[] = []
  * With a `historyKey`, Up in the empty box shows the prompts sent from it (lib/promptHistory.ts).
  * With `stop` (a turn is running), a Stop button before Send ends that turn.
  * With `runTargets` (the Coordinator's and Captains' chats), "@" and "!" open the lists of where tasks run and which
- * harness runs them, and in the Coordinator's "%" the list of projects; the Where, Harness and Project buttons in the
- * row put that trigger in the text and open the shared picker (RunTargetMenu.tsx), with Where and Harness in a sheet.
+ * harness runs them, and in the Coordinator's "%" the list of projects; the Where and Project buttons in the row put
+ * that trigger in the text and open the shared picker (RunTargetMenu.tsx), with Where in a sheet. The chat's own
+ * harness, model and effort are the `runs` readout's (ChatRuns.tsx), not a message's.
  * The picks stay in the text and go to
  * `onSubmit` as `extra.runsOn`, `extra.agent` and `extra.project`, and while the draft names one its tag is drawn in colour
  * (ComposerTags.tsx).
@@ -105,6 +107,7 @@ export function Composer({
   sendLabel: sendName = "Send",
   sendIcon = Send,
   cost = null,
+  runs = null,
 }: {
   onSubmit: (text: string, attachments: Attachment[], extra?: ComposerExtra) => void | Promise<unknown>
   placeholder: string
@@ -150,7 +153,7 @@ export function Composer({
   icon?: ReactNode
   /** A line above the buttons that depends on the draft (a task's "send this to the Captain?"). Called on every keystroke, so keep it cheap. */
   hint?: (draft: string) => ReactNode
-  /** "@" (or the Where button) picks where the message's tasks run, "!" (or the Harness button) their agent CLI: the Coordinator's and Captains' chats only. */
+  /** "@" (or the Where button) picks where the message's tasks run, "!" their agent CLI: the Coordinator's and Captains' chats only. */
   runTargets?: boolean
   /** Whose lists: a project's Captain (its identity may rule runners out), or null for the Coordinator. */
   runTargetsProject?: string | null
@@ -167,6 +170,11 @@ export function Composer({
    * Coordinator's. It never folds into More; its `version` refetches it as runs are recorded.
    */
   cost?: SpendScope | null
+  /**
+   * Whose harness, model and effort the row shows before the cost (ChatRuns.tsx): the Coordinator's, a Captain's or the
+   * task's. A press changes them for that chat only. It never folds into More; its words shorten as the box narrows.
+   */
+  runs?: ChatRunsScope | null
 }) {
   // The same slim box with a target or an icon: the text only moves over for it.
   const textMetrics = cx(TEXT, target || icon ? "pl-11" : null)
@@ -211,8 +219,11 @@ export function Composer({
   // The running cost leads Send's group with no gap of its own, so it counts only its width.
   const costView = useSessionCost(cost)
   const costWidth = cost ? (costView?.slots ?? 1) : 0
+  // The readout's icon never goes; its words do, form by form.
+  const runsView = useChatRunsView(runs)
   const fold = foldPlan({
-    fixed: 2 + (stop ? 1 : 0) + costWidth + (toolsMenu ? 0 : typeof toolWidths === "number" ? toolWidths : toolWidths.reduce((n: number, w) => n + bareSlots(w), 0)),
+    runs: runsView?.slots,
+    fixed: 2 + (stop ? 1 : 0) + costWidth + (runs ? 1 : 0) + (toolsMenu ? 0 : typeof toolWidths === "number" ? toolWidths : toolWidths.reduce((n: number, w) => n + bareSlots(w), 0)),
     picks: runTargets ? picks.kinds.length : 0,
     expand: showExpand ? 1 : 0,
     tools: toolsMenu ? toolWidths : 0,
@@ -666,6 +677,7 @@ export function Composer({
           {/* The running cost leads Send's group, edge to edge with it as the row's 44px buttons are (lib/composerRow.ts):
               its text has its own padding. */}
           <div className="ml-auto flex shrink-0 items-center">
+            {runs && <ChatRunsButton scope={runs} view={runsView} widths={fold.runs} />}
             {cost && <SessionCostButton scope={cost} view={costView} />}
             {/* Stop stands apart from Mic and Send, so a thumb doesn't take one for the other. */}
             <div className={cx("flex shrink-0 items-center", stop ? "gap-2" : "gap-1")}>
