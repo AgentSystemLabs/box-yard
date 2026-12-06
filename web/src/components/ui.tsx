@@ -175,7 +175,7 @@ export function StatusDot({ status, title, children, className, labelClassName }
   )
 }
 
-/** Marks a quiet schedule run (the agent found nothing to do; shared/quiet.ts). */
+/** Marks a quiet time-hook run (the agent found nothing to do; shared/quiet.ts). */
 export function QuietPill({ className }: { className?: string }) {
   return (
     <span
@@ -852,7 +852,7 @@ export function AppLink({ href, title, className, children, "aria-label": ariaLa
     // A link inside a clickable card (a notice, a row) goes where it points, not where the card does.
     e.stopPropagation()
     // On a phone, a task's sub-tasks (and its parent) open in a panel beside it (lib/panelStack.ts). Elsewhere a task, a
-    // Captain or a schedule opens in the rightmost unpinned panel's place (lib/columns.ts, via the router).
+    // Captain opens in the rightmost unpinned panel's place (lib/columns.ts, via the router).
     if (place && openBeside(e, destination, place.index, qc.getQueryData<Task[]>(keys.tasks), navigate)) return
     if (!followAppLink(e, destination, navigate)) return
     // pushState doesn't fire hashchange; pages that scroll to #id listen for it.

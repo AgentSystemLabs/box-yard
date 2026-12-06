@@ -6,7 +6,6 @@ import { HistoryNavigation } from "./HistoryNavigation"
 // A picked Captain is also a top-level chat: `centre` lays it out as the whole centre, like the Coordinator's.
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import {
-  AlarmClock,
   AlertTriangle,
   Archive,
   ChevronRight,
@@ -422,7 +421,6 @@ const Row = memo(function Row({
 const INBOUND: Record<CaptainSource, { label: string; icon: LucideIcon; box: string; head: string }> = {
   cody: { label: "You", icon: UserRound, box: "rounded-br-md bg-yard-500/15", head: "text-yard-300" },
   coordinator: { label: "From Coordinator", icon: Helm, box: "rounded-bl-md border border-sky-500/25 bg-sky-500/5", head: "text-sky-300" },
-  schedule: { label: "Scheduled", icon: AlarmClock, box: "rounded-bl-md border border-violet-500/25 bg-violet-500/5", head: "text-violet-300" },
   hook: { label: "Hook", icon: Webhook, box: "rounded-bl-md border border-teal-500/25 bg-teal-500/5", head: "text-teal-300" },
   agent: { label: "From task", icon: Users, box: "rounded-bl-md border border-amber-500/25 bg-amber-500/5", head: "text-amber-300" },
 }
@@ -464,7 +462,7 @@ function AgentSource({ meta }: { meta: CaptainMessage["meta"] }) {
   )
 }
 
-/** A message to the Captain, labelled by who sent it: Cody (right), the Coordinator or a schedule (left). Long ones fold. */
+/** A message to the Captain, labelled by who sent it: Cody (right), the Coordinator, a hook or an agent (left). Long ones fold. */
 export const InboundMessage = memo(function InboundMessage({ m }: { m: CaptainMessage }) {
   const source = captainSourceOf(m)
   const s = INBOUND[source]

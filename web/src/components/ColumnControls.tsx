@@ -41,7 +41,7 @@ function Controls({ column, name, beside, onClose, className }: { column: string
 }
 
 /**
- * A panel's controls, in its header (the task's, or a Captain's or a schedule's panel). Nothing outside the panels.
+ * A panel's controls, in its header (the task's, or a Captain's panel). Nothing outside the panels.
  * `name`: what the buttons name ("Pin Fix the login"). It's beside another column while the chat or another panel shows.
  */
 export function PanelControls({ name, className }: { name: string; className?: string }) {

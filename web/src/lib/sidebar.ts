@@ -347,7 +347,7 @@ export interface SelectionInput {
 }
 
 export interface Selection {
-  /** The one row drawn selected (fill and bar, aria-current="page"), or none: a schedule in the panel, say. */
+  /** The one row drawn selected (fill and bar, aria-current="page"), or none. */
   selected: string | null
   /** The centre chat while a panel covers it: a small mark, no fill. */
   behind: string | null

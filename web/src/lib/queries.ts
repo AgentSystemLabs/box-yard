@@ -58,10 +58,6 @@ import type {
   Project,
   QueuedMessage,
   SteerDelivery,
-  Schedule,
-  ScheduleRun,
-  ScheduleTarget,
-  CatchUp,
   Task,
   TaskCompactionRecord,
   TaskMessage,
@@ -84,9 +80,6 @@ export const keys = {
   chatBusy: ["chat-busy"] as const,
   artifacts: ["artifacts"] as const,
   boxes: ["boxes"] as const,
-  /** Prefix of every box history query; a box.event invalidates them all. */
-  schedules: ["schedules"] as const,
-  scheduleRuns: ["schedule-runs"] as const,
   taskCompactions: (id: string) => ["task-compactions", id] as const,
   settings: ["settings"] as const,
   orchestrator: ["orchestrator"] as const,
@@ -372,14 +365,12 @@ export const fetchTaskMessages = (id: string, qc?: QueryClient) => fetchLog(keys
 export const useTaskMessages = (id: string) => useQuery({ queryKey: keys.taskMessages(id), queryFn: ({ client }) => fetchTaskMessages(id, client) })
 export const useChat = () => useQuery({ queryKey: keys.chat, queryFn: ({ client }) => fetchLog(keys.chat, () => api<ChatMessage[]>("/api/chat"), () => client.getQueryData(keys.chat)) })
 export const useArtifacts = (o?: Quiet) => useQuery({ queryKey: keys.artifacts, queryFn: () => api<Artifact[]>("/api/artifacts"), notifyOnChangeProps: o?.notifyOnChangeProps })
-export const useSchedules = (o?: Quiet) => useQuery({ queryKey: keys.schedules, queryFn: () => api<Schedule[]>("/api/schedules"), notifyOnChangeProps: o?.notifyOnChangeProps })
-export const useScheduleRuns = () => useQuery({ queryKey: keys.scheduleRuns, queryFn: () => api<ScheduleRun[]>("/api/schedule-runs") })
 export const useTaskCompactions = (taskId: string) =>
   useQuery({ queryKey: keys.taskCompactions(taskId), queryFn: () => api<TaskCompactionRecord[]>(`/api/task-compactions?taskId=${encodeURIComponent(taskId)}`) })
 export const useSettings = () =>
   useQuery({
     queryKey: keys.settings,
-    queryFn: () => api<{ defaultTimezone: string; scheduler: "local" | "qstash"; maxUploadMb: number; localDir?: string }>("/api/settings"),
+    queryFn: () => api<{ defaultTimezone: string; maxUploadMb: number; localDir?: string }>("/api/settings"),
     staleTime: Infinity,
   })
 export const useOrchestratorState = () =>
@@ -1219,7 +1210,6 @@ export function useCreateTask() {
           turnCount: 0,
           pendingCount: 0,
           lastArchivedAt: null,
-          scheduleId: null,
           outcome: null,
           contextTokens: null,
           contextWindow: null,
@@ -1564,99 +1554,6 @@ export function useDeleteTask() {
     onError: (err, _v, ctx) => {
       ctx?.undo()
       fail("Couldn't delete the task")(err)
-    },
-  })
-}
-
-export interface ScheduleInput {
-  id: string
-  target: ScheduleTarget
-  /** Null for Coordinator schedules (stored as target "orchestrator" for compatibility). */
-  projectId: string | null
-  runsOn?: Runner | null
-  name: string
-  cron: string
-  timezone: string
-  prompt: string
-  catchUp: CatchUp
-  allowOverlap: boolean
-}
-
-export function useCreateSchedule() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (input: ScheduleInput) => api<Schedule>("/api/schedules", { body: input }),
-    onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: keys.schedules })
-      const undo = snapshot<Schedule[]>(qc, keys.schedules)
-      const now = Date.now()
-      qc.setQueryData<Schedule[]>(keys.schedules, (list) =>
-        upsert(list, {
-          ...input,
-          runsOn: input.runsOn ?? null,
-          enabled: true,
-          nextRunAt: null,
-          lastRunAt: null,
-          lastTaskId: null,
-          lastSkipReason: null,
-          runCount: 0,
-          qstashId: null,
-          createdAt: now,
-          updatedAt: now,
-        }),
-      )
-      return { undo }
-    },
-    onError: (err, _v, ctx) => {
-      ctx?.undo()
-      fail("Couldn't create the schedule")(err)
-    },
-    onSuccess: (schedule) => qc.setQueryData<Schedule[]>(keys.schedules, (list) => upsert(list, schedule)),
-  })
-}
-
-export function useUpdateSchedule() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, ...patch }: { id: string } & Partial<Omit<ScheduleInput, "id" | "projectId" | "target">> & { enabled?: boolean }) =>
-      api<Schedule>(`/api/schedules/${id}`, { method: "PATCH", body: patch }),
-    onMutate: async ({ id, ...patch }) => {
-      const undo = snapshot<Schedule[]>(qc, keys.schedules)
-      qc.setQueryData<Schedule[]>(keys.schedules, (list) => list?.map((s) => (s.id === id ? { ...s, ...patch } : s)))
-      return { undo }
-    },
-    onError: (err, _v, ctx) => {
-      ctx?.undo()
-      fail("Couldn't update the schedule")(err)
-    },
-    onSuccess: (schedule) => qc.setQueryData<Schedule[]>(keys.schedules, (list) => upsert(list, schedule)),
-  })
-}
-
-export function useDeleteSchedule() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: string) => api(`/api/schedules/${id}`, { method: "DELETE" }),
-    onMutate: async (id) => {
-      const undo = snapshot<Schedule[]>(qc, keys.schedules)
-      qc.setQueryData<Schedule[]>(keys.schedules, (list) => list?.filter((s) => s.id !== id))
-      return { undo }
-    },
-    onError: (err, _v, ctx) => {
-      ctx?.undo()
-      fail("Couldn't delete the schedule")(err)
-    },
-  })
-}
-
-export function useRunSchedule() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: string) => api<Task | ScheduleRun>(`/api/schedules/${id}/run`, { method: "POST" }),
-    onError: fail("Couldn't start a run"),
-    onSuccess: (run) => {
-      if ("dueAt" in run) qc.setQueryData<ScheduleRun[]>(keys.scheduleRuns, (list) => upsert(list, run, true))
-      else qc.setQueryData<Task[]>(keys.tasks, (list) => upsert(list, run))
     },
   })
 }
