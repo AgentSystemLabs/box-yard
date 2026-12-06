@@ -22,12 +22,12 @@ import {
 import { useAgentSettings, useCursorModels, useDeleteTask, useIdentities, useModels, useReopenTask, useRetryTask, useSetStayOpenOnMerge, useStopTask } from "../lib/queries"
 import { ContinueTask } from "./ContinueTask"
 import { api } from "../lib/api"
-import { primaryAction, readyForReview } from "../lib/taskActions"
+import { primaryAction } from "../lib/taskActions"
 import { toast } from "../lib/toast"
 import { Button, HEADER_CHIP, HEADER_FOLD, NewTabLink, PriorityPill, STATUS, TimeAgo, cx, timeAgo } from "./ui"
 import { DeleteFailedTaskButton } from "./DeleteFailedTaskButton"
 import { TaskStatusIcon } from "./TaskIcon"
-import { FilesChip } from "./TaskFiles"
+import { useTaskFiles } from "./TaskFiles"
 import { MergePrMenuItem } from "./MergePr"
 import { PrDetailsSection, PrStatusChip } from "./PrStatus"
 import { pushStateLine } from "../lib/pushState"
@@ -56,11 +56,11 @@ import { PIN_PROBE, pinItem, pinShown, usePanelPin } from "./ColumnControls"
 /**
  * The task's header, in the task panel (`onBack`: an h2 with a back button before it) and the task page (an h1
  * under the breadcrumb). One row, like a phone's navigation bar: back, the task's icon and its title (one line, truncated; a tap
- * opens the details), then what to act on (its PR, previews and files, and Mark done once it's ready for review, or
- * Reopen once it's done, or Delete if it failed) and ⋯ (a menu: Details…, Mark done, Pin, Stop, Delete) last. The icon is the header's status (TaskStatusIcon): it pulses while
+ * opens the details), then its PR and previews (and Delete if it failed), and ⋯ last: a menu with Details…, Files,
+ * Mark done (Reopen once done), Pin, Stop and Delete. The icon is the header's status (TaskStatusIcon): it pulses while
  * the task works and has a still dot when it asks or failed, and its name says the state to screen readers; the details
  * say it in words. A narrow header (a slim panel) folds the chips to their icons. The agent and where it runs are
- * only in the details. Too narrow even for that, the chips and Mark done wrap under the
+ * only in the details. Too narrow even for that, the chips wrap under the
  * title, and ⋯ stays on its row. A failed task's title is red. It sticks to the top while the transcript scrolls.
  *
  * In a panel its crumbs' row is the Captain's header's (CaptainTab.tsx CentreCaptainHeader): as tall, the Captain's
@@ -68,7 +68,7 @@ import { PIN_PROBE, pinItem, pinShown, usePanelPin } from "./ColumnControls"
  * the chat left (or on a phone), in the same column. Going between a Captain and its task moves none of it.
  *
  * On a phone (under SIDEBAR_INLINE, where the panel covers the chat) it's two rows. The first is the way around: the
- * sidebar's ☰, the levels above as crumbs in Back's place (TreeNav.tsx), Mark done or Reopen, and ⋯. Under it, the
+ * sidebar's ☰, the levels above as crumbs in Back's place (TreeNav.tsx), and ⋯. Under it, the
  * task: its icon and its title on one line (a tap opens the details), and its chips on a row of their own under it.
  */
 export function TaskHeader({
@@ -104,20 +104,18 @@ export function TaskHeader({
   const Heading = onBack ? "h2" : "h1"
   const [details, setDetails] = useState(false)
   const phone = !useMinWidth(SIDEBAR_INLINE)
-  const ready = readyForReview(task.status)
   // A preview's chip goes once its server stops answering: the server looks while this page shows one.
   usePreviewCheck(task.id, task.previews.length > 0)
-  // Its PR, files or a preview: chips that share the header with the title.
-  const crowded = Boolean(task.prUrl) || task.previews.length > 0 || files.length > 0
+  // Its PR or a preview: chips that share the header with the title. Its files are a row in ⋯.
+  const crowded = Boolean(task.prUrl) || task.previews.length > 0
   const chips = (
     <div data-testid="task-chips" className="flex items-center gap-0.5 @min-[36rem]/head:gap-1.5">
       <TaskStateMore task={task} />
       {task.prUrl && <PrStatusChip task={task} />}
-      {files.length > 0 && <FilesChip taskId={task.id} projectId={task.projectId} files={files} quiet fold />}
       {task.previews.map((p) => <PreviewChip key={p.port} preview={p} port={task.previews.length > 1} />)}
     </div>
   )
-  const menu = <TaskMenu task={task} project={project} open={details} setOpen={setDetails} />
+  const menu = <TaskMenu task={task} project={project} files={files} open={details} setOpen={setDetails} />
   if (phone && onBack)
     return (
       <header data-testid="task-header" className={cx(HEAD_CONTAINER, "sticky top-0 z-20 shrink-0 border-b border-zinc-800/70 bg-zinc-950/95 backdrop-blur")}>
@@ -126,7 +124,6 @@ export function TaskHeader({
             <SidebarMenuButton />
             {tree ? <TaskCrumbs task={task} project={project} /> : <DismissButton kind="back" label={backLabel} onClick={onBack} className={cx("relative z-10 -ml-1", backClassName)} />}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
-              {ready ? <MarkDoneButton task={task} crowded={false} /> : task.status === "done" && <ReopenButton task={task} crowded={false} />}
               {/* Delete keeps 8px off ⋯: a slip beside it shouldn't land on it. */}
               {task.status === "failed" && <DeleteFailedTaskButton task={task} className="mr-1.5" />}
               {tools}
@@ -156,7 +153,7 @@ export function TaskHeader({
           {crumbs && <TaskCrumbs task={task} project={project} className={backClassName ? "@max-[35.5rem]/coord:ml-2" : "ml-2"} />}
         </div>
       )}
-      {/* The title keeps 12rem (about 18 characters at 14px) after Back and the crumbs; any less and the chips (the PR, files,
+      {/* The title keeps 12rem (about 18 characters at 14px) after Back and the crumbs; any less and the chips (the PR,
           previews) wrap to a row of their own, which starts under the title's icon. So this group's least width is its
           content's (no min-w-0), where the title counts as its 12rem alone (contain-inline-size), and the crumbs give
           way first once the header itself is narrower than that. */}
@@ -167,11 +164,8 @@ export function TaskHeader({
         {/* On a row of their own they keep 4px off the title's row and the header's edge. */}
         <div className="my-1 ml-1 flex shrink-0 items-center pointer-coarse:my-0">{chips}</div>
       </div>
-      {/* The task's own action (Mark done, Reopen, Delete), then ⋯ and Close, stay on the title's row: they never
-          wrap with the chips. */}
+      {/* Delete (a failed task's), then ⋯ and Close, stay on the title's row: they never wrap with the chips. */}
       <div className="flex h-11 shrink-0 items-center gap-0.5 @min-[36rem]/head:gap-1.5">
-        {ready && <MarkDoneButton task={task} crowded={crowded} />}
-        {task.status === "done" && <ReopenButton task={task} crowded={crowded} />}
         {task.status === "failed" && <DeleteFailedTaskButton task={task} className="@max-[36rem]/head:mr-1.5" />}
         {tools}
         {menu}
@@ -210,65 +204,6 @@ export const CHAT_COLUMN = "chat-column sm:overflow-hidden"
  * Captain's header is, for the crumbs it shares with it (TreeNav.tsx).
  */
 const CRUMB_ROW = "@container flex min-h-[calc(3.5rem-1px)] flex-col justify-center pt-[env(safe-area-inset-top)] sm:pt-[max(0.5rem,env(safe-area-inset-top))]"
-
-/**
- * Mark done's fold when it's the header's only chip: its words outlast the others' (HEADER_FOLD, 36rem), so a side
- * panel and a phone still say "Mark done"; only a header under 22rem (a 320px phone) draws it as its ✓, 32px, 44px to
- * a finger.
- */
-const MARK_DONE_FOLD = {
-  chip: "@max-[22rem]/head:h-8 @max-[22rem]/head:min-w-8 @max-[22rem]/head:justify-center @max-[22rem]/head:rounded-lg @max-[22rem]/head:border-transparent @max-[22rem]/head:bg-transparent @max-[22rem]/head:px-1.5 pointer-coarse:@max-[22rem]/head:h-11 pointer-coarse:@max-[22rem]/head:min-w-11",
-  label: "@max-[22rem]/head:sr-only",
-  icon: "@max-[22rem]/head:h-4 @max-[22rem]/head:w-4",
-} as const
-
-/**
- * Mark done for a task ready for Cody's review, beside ⋯ rather than only in it: a chip with its words, done at once with an
- * Undo toast like ⋯'s Mark done. `crowded`: the PR, a preview or files are there too, so it folds with them, and a
- * phone's header stays one row.
- */
-function MarkDoneButton({ task, crowded }: { task: Task; crowded: boolean }) {
-  const markDone = useMarkDone()
-  const fold = crowded ? HEADER_FOLD : MARK_DONE_FOLD
-  return (
-    <button
-      type="button"
-      data-testid="task-mark-done"
-      onClick={() => void markDone(task)}
-      title="Mark done: close the task (its workspace is archived). Messaging it picks it back up."
-      className={cx(HEADER_CHIP, "border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-emerald-500/60 hover:bg-emerald-500/10 hover:text-emerald-200", fold.chip)}
-    >
-      <Check className={cx("h-3.5 w-3.5", fold.icon)} aria-hidden />
-      <span className={fold.label}>Mark done</span>
-    </button>
-  )
-}
-
-/**
- * Reopen for a done task, where Mark done was: Undo for a Mark done at any time later. It goes back to the status it
- * had (idle, PR ready, ...), its PR state kept, and starts no turn (useReopenTask). Folds like Mark done.
- */
-function ReopenButton({ task, crowded }: { task: Task; crowded: boolean }) {
-  const reopen = useReopenTask()
-  const [busy, setBusy] = useState(false)
-  const fold = crowded ? HEADER_FOLD : MARK_DONE_FOLD
-  return (
-    <button
-      type="button"
-      data-testid="task-reopen"
-      disabled={busy}
-      onClick={() => {
-        setBusy(true)
-        void reopen(task.id).finally(() => setBusy(false))
-      }}
-      title="Reopen: back to where it was before it was marked done. It starts no turn; it waits for you again."
-      className={cx(HEADER_CHIP, "border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800 hover:text-zinc-50 disabled:opacity-60", fold.chip)}
-    >
-      <RotateCcw className={cx("h-3.5 w-3.5", fold.icon)} aria-hidden />
-      <span className={fold.label}>Reopen</span>
-    </button>
-  )
-}
 
 /** ⋯, drawn like Back (DismissButton): 32px, and 44px to a finger. */
 const ICON_BUTTON =
@@ -451,7 +386,8 @@ export const menuItem = cx(menuItemBase, "text-zinc-300 hover:bg-zinc-800 hover:
 const dangerItem = cx(menuItemBase, "text-red-300 hover:bg-red-500/10 hover:text-red-200 focus-visible:bg-red-500/10")
 
 /**
- * ⋯ and its menu (MessageMenu, as the Captain's header's ⋯): Details…, Mark done (Reopen once done), Pin where the
+ * ⋯ and its menu (MessageMenu, as the Captain's header's ⋯): Details…, Files (its drawer; a dot on ⋯ when some are
+ * new), Mark done (Reopen once done), Pin where the
  * panel sits beside other columns, then Stop while a turn runs and Delete. Details… opens the details sheet (the title
  * opens it too, so the header holds `open`): the task's state, branch, where it runs and its PR, with every action,
  * the less common ones too (cost breakdown, open a port, merge, retry, continue, stay open), first so none sits a
@@ -460,11 +396,13 @@ const dangerItem = cx(menuItemBase, "text-red-300 hover:bg-red-500/10 hover:text
 function TaskMenu({
   task,
   project,
+  files,
   open,
   setOpen,
 }: {
   task: Task
   project: Project | undefined
+  files: Artifact[]
   open: boolean
   setOpen: (open: boolean) => void
 }) {
@@ -490,6 +428,7 @@ function TaskMenu({
   const probe = useRef<HTMLSpanElement>(null)
   const [pinRoom, setPinRoom] = useState(false)
   const pin = usePanelPin()
+  const taskFiles = useTaskFiles(task.id, task.projectId, files)
   const remove = async () => {
     if (!(await confirmDialog({ title: "Delete task?", body: `Delete "${task.title}", its workspace and its archive?`, confirmLabel: "Delete task", danger: true }))) return
     del.mutate(task.id)
@@ -497,6 +436,7 @@ function TaskMenu({
   }
   const items = [
     { icon: Info, label: "Details…", hint: "Status, branch, runner, PR checks and more", dialog: true, run: () => setOpen(true), testId: "task-menu-details" },
+    taskFiles.item,
     task.status === "done"
       ? { icon: RotateCcw, label: "Reopen", run: () => void reopen(task.id), testId: "task-menu-reopen" }
       : { icon: CheckCircle2, label: "Mark done", run: () => void markDone(task), testId: "task-menu-done" },
@@ -512,9 +452,9 @@ function TaskMenu({
         ref={trigger}
         type="button"
         data-testid="task-menu"
-        className={cx(ICON_BUTTON, "-mr-1.5 pointer-coarse:-mr-2.5")}
-        aria-label="Task actions"
-        title="More"
+        className={cx(ICON_BUTTON, "relative -mr-1.5 pointer-coarse:-mr-2.5")}
+        aria-label={taskFiles.fresh > 0 ? `Task actions, ${taskFiles.fresh} new file${taskFiles.fresh === 1 ? "" : "s"}` : "Task actions"}
+        title={taskFiles.fresh > 0 ? "More (new files)" : "More"}
         aria-haspopup="menu"
         aria-expanded={menu}
         onClick={() => {
@@ -523,8 +463,11 @@ function TaskMenu({
         }}
       >
         <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
+        {/* New files since they were last looked at: Files is a row in the menu, so ⋯ carries its dot. */}
+        {taskFiles.fresh > 0 && <span data-testid="task-menu-files-dot" aria-hidden className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-sky-400" />}
       </button>
       <span ref={probe} aria-hidden className={PIN_PROBE} />
+      {taskFiles.drawer}
       {menu && <MessageMenu trigger={trigger} items={items} onClose={() => setMenu(false)} label="Task actions" tall />}
       {open && (
         <Modal
