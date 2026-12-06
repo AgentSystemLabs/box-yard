@@ -6433,7 +6433,7 @@ export class TaskManager {
       const author = await perfSpan(taskId, "launch.author", () => this.turnAuthor(row, project, boxId, dir))
       // The login it runs on, round robin over Settings › Credentials' and the added ones (docs/logins.md).
       const login = this.pickTurnLogin(row, project.id, boxId, !firstTurn && !recapped && !handoff)
-      // The connectors its scope reaches here (docs/connectors.md › Sessions), OAuth tokens refreshed to last 45 minutes.
+      // The connectors its scope reaches here (docs/connectors.md › Sessions), with their secrets.
       const connectors = await perfSpan(taskId, "launch.connectors", () => this.turnConnectors(row, project.id, boxId))
       const taskJson = this.taskJson(row, project, boxId, signing, author, login, connectors)
       if (taskJson.agent === "codex") await this.codexModels.get()

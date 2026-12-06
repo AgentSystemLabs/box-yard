@@ -100,7 +100,7 @@ export interface McpDeps {
   threads?: { callerForToken(token: string): McpCaller | null }
   /** This computer's memory, swap and load (machine_stats). Without it, the tool isn't offered. */
   machine?: MachineStats
-  /** Settings › Connectors (docs/connectors.md). Without it, list_connectors isn't offered. */
+  /** Settings › MCP servers (docs/connectors.md). Without it, list_connectors isn't offered. */
   connectors?: Connectors
   /** Opens files and links on this computer for Cody (open_on_computer). Without it, the tool isn't offered. */
   opener?: ComputerOpener
