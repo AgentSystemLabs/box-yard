@@ -12,7 +12,7 @@ import { projectDefaultsLine, type ProjectDefaults } from "./projectDefaults.js"
 import { updatesBlock } from "./noticeBatch.js"
 import { DirectMessageDigests } from "./directMessageDigests.js"
 import { withOwner } from "../shared/owner.js"
-import type { Attachment, CaptainToolResult, ChatMessage, CompactionTaskSnapshot, ContextUsage, Effort, OrchestratorState, Task } from "../shared/types.js"
+import type { Attachment, CaptainToolResult, ChatMessage, ChatRuns, CompactionTaskSnapshot, ContextUsage, Effort, OrchestratorState, Task, ThreadPicks } from "../shared/types.js"
 import { uploadsDir } from "./uploads.js"
 import { BadRequestError, queuedChatError, type QueuedChatChange } from "./store.js"
 import { compactThreshold, type SettingsStore } from "./settings.js"
@@ -41,7 +41,10 @@ import { sessionLineMeta, type ThreadHost } from "./sideThreads.js"
 import { MISSING_SESSION, codexErrorText } from "./codex.js"
 import { CHAT_ALLOWED_TOOLS, CHAT_TOOLS, attachedImages, chatClaudeLogin, codexAttachmentNote, codexChatLaunch, codexManagerNote, type ChatLaunch, type OwnClaudeLogin } from "./chatAgent.js"
 import { limitsOf, recordLimits } from "./loginLimits.js"
-import { codexModel, type ManagerCli } from "../shared/agentCli.js"
+import type { ManagerCli } from "../shared/agentCli.js"
+import { chatRun, chatRuns, readChatPicks, settingsModel, writeChatPicks, type ChatRun } from "./chatRuns.js"
+import { checkPicks } from "./sideThreads.js"
+import { notAddedMessage } from "../shared/plugins.js"
 import { TurnClock, turnTiming, type McpHandshakes } from "./turnTimings.js"
 import { retryOnNextLogin, rotationLoginRef, type AgentLogins, type PickedLogin } from "./agentLogins.js"
 import { isCredentialsLogin } from "../shared/agentLogins.js"
@@ -198,15 +201,41 @@ export class Orchestrator {
 
   private readonly mcp: { url: string; token: string }
 
-  /** The CLI the Coordinator runs on now (Settings › Coordinator). */
-  private cli(): ManagerCli {
-    return this.settings.get().orchestratorCli
+  /** Which harnesses the owner has added (Settings › Plugins), set by app.ts: a chat pick on a removed one is dropped. */
+  harnessAllowed: (cli: ManagerCli) => boolean = () => true
+
+  /** What it runs on now: its chat's own picks (server/chatRuns.ts) over Settings › Coordinator. */
+  private runsOn(): ChatRun {
+    return chatRun(this.settings.get(), false, readChatPicks(this.store, null), this.harnessAllowed)
   }
 
-  /** Its model: Settings › Coordinator › Model, or its Codex model when it runs on Codex (null: Codex's default). */
+  /** The CLI the Coordinator runs on now. */
+  private cli(): ManagerCli {
+    return this.runsOn().cli
+  }
+
+  /** Its model: the chat's pick, else Settings' for its CLI (null: Codex's default). */
   private model(): string | null {
-    const st = this.settings.get()
-    return st.orchestratorCli === "codex" ? codexModel(null, st.orchestratorCodexModel) : st.orchestratorModel
+    return this.runsOn().model
+  }
+
+  /** What its chat runs on, with its own picks (OrchestratorState.runs). */
+  chatRuns(): ChatRuns {
+    return chatRuns(this.settings.get(), false, readChatPicks(this.store, null), this.harnessAllowed)
+  }
+
+  /** Pick what its chat runs on (null: Settings'); its next turn runs there. Settings stay as they are. */
+  setChatPicks(picks: ThreadPicks): ChatRuns {
+    const checked = checkPicks(picks)
+    if (checked.harness && !this.harnessAllowed(checked.harness)) throw new BadRequestError(notAddedMessage(checked.harness))
+    writeChatPicks(this.store, null, checked)
+    this.publishState()
+    return this.chatRuns()
+  }
+
+  /** Settings changed: what its chat runs on may have too. */
+  settingsChanged() {
+    this.publishState()
   }
   /** The MCP handshakes /mcp saw, to split a run's start-up into process start and MCP connect. */
   private readonly handshakes: McpHandshakes | null
@@ -399,6 +428,7 @@ export class Orchestrator {
       lastCompaction: lastCompaction(this.compactionsDir),
       compactionsDir: this.compactionsDir,
       error: this.lastError,
+      runs: this.chatRuns(),
     }
   }
 
@@ -585,15 +615,12 @@ export class Orchestrator {
       readRules: () => this.readRules(),
       cli: () => this.cli(),
       model: () => this.model(),
-      effort: () => this.settings.get().orchestratorEffort,
+      effort: () => this.runsOn().effort,
       compactionsDir: this.compactionsDir,
       caller: { kind: "coordinator" },
       claudeLogin: () => this.claudeLogin(),
       extraEnv: () => coordinatorExtraEnv(this.env()),
-      modelFor: (cli) => {
-        const st = this.settings.get()
-        return cli === "codex" ? codexModel(null, st.orchestratorCodexModel) : st.orchestratorModel
-      },
+      modelFor: (cli) => settingsModel(this.settings.get(), false, cli),
       login: (cli = this.cli()) => (cli === "claude" && this.claudeLogin() ? null : (this.logins?.heldBy("coordinator", cli) ?? null)),
       usage: { source: "orchestrator", projectId: null },
       taskState: (task) => tasksState([task], this.stateOptions(), TASK_THREAD_HEADING),
@@ -753,12 +780,10 @@ export class Orchestrator {
     return { store: this.store, prs: this.prs, sealed: (t: Task) => this.statusOnly(t.projectId), projectNames: new Map(projects.map((p) => [p.id, p.name])), projectDefaults: defaults }
   }
 
-  /** The model and effort a run uses: the Coordinator's from Settings. */
+  /** The model and effort a run uses: its chat's picks over Settings. On Codex, "" is Codex's own default. */
   private modelFor(): { model: string; effort: Effort } {
-    const st = this.settings.get()
-    // On Codex every turn runs on its Codex model. "" is Codex's own default.
-    if (st.orchestratorCli === "codex") return { model: this.model() ?? "", effort: st.orchestratorEffort }
-    return { model: st.orchestratorModel, effort: st.orchestratorEffort }
+    const r = this.runsOn()
+    return { model: r.model ?? "", effort: r.effort }
   }
 
   /** A one-glance view of the yard, so the orchestrator never works from stale memory. */
@@ -838,7 +863,7 @@ export class Orchestrator {
         role: "coordinator",
         kind: r.kind,
         sessionId: r.sessionId,
-        model: r.model ?? this.settings.get().orchestratorModel,
+        model: r.model ?? this.model() ?? "codex",
         effort: r.effort,
         trigger: r.kind === "turn" ? (r.ask.trigger ?? null) : "compaction",
         resumed: r.resume,
@@ -891,7 +916,7 @@ export class Orchestrator {
   private systemPrompt(): string {
     const st = this.settings.get()
     const base = `${withOwner(ORCHESTRATOR_PROMPT, st.ownerName)}\n\n${routingInstructions(st)}\n\n${this.historyPrompt()}`
-    return st.orchestratorCli === "codex" ? `${base}\n\n${codexManagerNote(st.ownerName)}` : base
+    return this.cli() === "codex" ? `${base}\n\n${codexManagerNote(st.ownerName)}` : base
   }
 
   private historyPrompt(): string {
@@ -908,8 +933,7 @@ export class Orchestrator {
 
   /** How this run starts: Claude Code with its flags, or Codex (which has no /compact or /context: see doCompact). */
   private launch(kind: RunKind, sessionId: string, resume: boolean, ask: RunAsk, login: PickedLogin | null, connectors: SessionConnectors = NO_SESSION_CONNECTORS): ChatLaunch {
-    const st = this.settings.get()
-    if (st.orchestratorCli === "codex") {
+    if (this.cli() === "codex") {
       const { model, effort } = this.modelFor()
       return codexChatLaunch({
         c: this.c,

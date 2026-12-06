@@ -1710,9 +1710,24 @@ export class TaskManager {
     if (route.routingRule !== undefined) patch.routingRule = route.routingRule
     if (route.routingReason !== undefined) patch.routingReason = route.routingReason
     this.store.updateTask(row.id, patch)
-    this.addEvent(row.id, `Routing updated for subsequent turns: ${this.routeLabel({ model: route.model ?? row.model, effort: route.effort ?? row.effort, routingRule: route.routingRule ?? row.routing_rule, routingReason: route.routingReason ?? row.routing_reason })}.`)
+    // From the saved row, so a cleared pin (null) reads as cleared.
+    const now = this.requireRow(row.id)
+    this.addEvent(row.id, `Routing updated for subsequent turns: ${this.routeLabel({ model: now.model, effort: now.effort, routingRule: now.routing_rule, routingReason: now.routing_reason })}.`)
     this.emitTask(row.id)
     return this.store.getTask(row.id)!
+  }
+
+  /**
+   * Cody's pick in the task's chat (its readout by the composer): the model and effort its next turns run on, on the
+   * harness it has. null clears a pin, so the project's or Settings' choice and routing apply again. Another harness
+   * goes through continueTask.
+   */
+  setTaskPins(taskId: string, pins: { model?: string | null; effort?: Effort | null }): Task {
+    const row = this.requireRow(taskId)
+    const cli = taskAgentCli(row)
+    const problem = pinProblem(cli, pins.model === undefined ? row.model : pins.model, pins.effort === undefined ? row.effort : pins.effort, (id) => this.cursorModels.has(id))
+    if (problem) throw new BadRequestError(problem)
+    return this.setTaskModel(taskId, { model: pins.model, effort: pins.effort })
   }
 
   private checkOpenCodeRoute(row: TaskRow, route?: Parameters<TaskManager["sendInput"]>[4]) {
