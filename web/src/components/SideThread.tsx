@@ -498,7 +498,6 @@ export function ThreadView({
             id={`${id}-new-task`}
             trigger={followButton}
             projectId={followProject ?? undefined}
-            heading="New task from this thread"
             scope={newTaskScope}
             onClose={(refocus) => {
               setNewTask(false)
