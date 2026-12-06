@@ -1,15 +1,15 @@
 // What a chat runs on, on its composer's row: its harness, model and effort ("Claude · Opus 5.5 · High"), always there,
-// before the running cost. A press opens the same sheet a thread's chip does (ThreadPicker.tsx's PickerPanel), and a
-// pick there is for that chat only:
+// before the running cost. Each part is its own press, and opens the picker every chat shares (RunsPanel.tsx) aimed at
+// that part, so a mouse changes any of them in two clicks. A pick there is for that chat only:
 // - the Coordinator's and a Captain's chat keep their own picks over Settings › Coordinator (server/chatRuns.ts);
 //   Default goes back to Settings'. Their next turn runs there.
 // - a task (or sub-task) pins its model and effort for its next turns on the harness it has; Default clears the pins,
 //   so the project's or Settings' choice and routing apply again. Another harness continues the task there (its
 //   Continue with another agent: same task, a new CLI session with a recap), only between turns.
-// The words shorten as the box narrows (lib/composerRow.ts `runs`): the harness goes first, then the effort, then the
-// model, down to the harness's icon; its title and name always say all of it.
+// The words shorten as the box narrows (lib/composerRow.ts `runs`): the harness's name goes first, then the effort,
+// then the model, down to the harness's icon; their titles and names always say all of it.
 import { useCallback, useMemo, useRef, useState } from "react"
-import { AGENT_CLI_LABEL, AGENT_CLI_SHORT, type AgentCli } from "../../../shared/agentCli"
+import { AGENT_CLI_LABEL, AGENT_CLI_SHORT, CODEX_EFFORTS, type AgentCli } from "../../../shared/agentCli"
 import { EFFORT_LABEL } from "../../../shared/models"
 import { modelName } from "../../../shared/modelName"
 import { harnessDefaults } from "../../../shared/harnessDefaults"
@@ -18,18 +18,24 @@ import type { Effort, Task, ThreadPicks } from "../../../shared/types"
 import { useAgentSettings, useCaptainState, useChatPicks, useContinueTask, useCursorModels, useModels, useOrchestratorState, useTaskPins } from "../lib/queries"
 import { useHarnesses, useManagers } from "../lib/plugins"
 import { confirmDialog } from "../lib/confirm"
-import { inMenu, onRow } from "../lib/composerRow"
-import { HARNESS_ICON, PickerPanel, isPicked, type AnyPicks, type PickerOptions, type RunsOn } from "./ThreadPicker"
+import { onRow } from "../lib/composerRow"
+import { HARNESS_ICON, isPicked, type AnyPicks, type RunsOn } from "./ThreadPicker"
+import { RunsPanel, type PickerOptions, type RunsAim } from "./RunsPanel"
 import { cx } from "./ui"
 
 /** Whose readout: the Coordinator's chat, a project's Captain's, or a task's. */
 export type ChatRunsScope = { kind: "coordinator" } | { kind: "captain"; projectId: string } | { kind: "task"; task: Task }
 
+/** A part of the readout, each its own press. */
+type Part = "harness" | "model" | "effort"
+
 export interface ChatRunsView {
   harness: AgentCli
-  /** Its words, shortest first: "Opus 5.5", "Opus 5.5 · High", "Claude · Opus 5.5 · High". One to three: a form that
-   *  says no more than the one before (Cursor has no effort; Codex's default model is named by the harness) is left out. */
-  forms: string[]
+  /** Each part's words: "Claude", "Opus 5.5", "High" (no effort: null; no model of its own: null, the harness names it). */
+  words: { harness: string; model: string | null; effort: string | null }
+  /** Its forms, shortest first: [model], [model, effort], [harness, model, effort]. One to three: a form that says no
+   *  more than the one before (Cursor has no effort; Codex's default model is named by the harness) is left out. */
+  forms: Part[][]
   /** What each form adds to the one before (its icon first), in the row's 44px buttons (lib/composerRow.ts `runs`). */
   slots: number[]
   /** Its tooltip and name: all of it, and where it comes from. */
@@ -51,23 +57,36 @@ function textPx(text: string): number {
   return px
 }
 
-/** The button's padding, icon and gap around its words. */
-const CHROME_PX = 8 + 14 + 4 + 8
+/** The icon's press (44px under a finger, as a lone button is), each word's press padding, a "·" between two words. */
+const ICON_PX = 44
+const PART_PX = 8
+const DOT_PX = 8
+/** An effort's press is 44px under a finger, however short its word. */
+const EFFORT_MIN_PX = 44
 const toSlots = (px: number) => Math.ceil(px / 44 / 0.25) * 0.25
 
+function formPx(form: Part[], w: ChatRunsView["words"]): number {
+  let px = ICON_PX
+  if (form.includes("harness")) px += 4 + textPx(w.harness) + (form.includes("model") ? DOT_PX : 0)
+  if (form.includes("model") && w.model) px += PART_PX + textPx(w.model)
+  if (form.includes("effort") && w.effort) px += DOT_PX + Math.max(EFFORT_MIN_PX, PART_PX + textPx(w.effort))
+  return px
+}
+
 function view(now: RunsOn, picked: boolean, from: string, name: (cli: AgentCli, id: string | null) => string): ChatRunsView {
-  const model = name(now.harness, now.model)
-  const effort = EFFORT_LABEL[now.effort as Effort] ?? ""
+  const model = now.model ? name(now.harness, now.model) : null
+  const effort = EFFORT_LABEL[now.effort as Effort] ?? null
+  const words = { harness: AGENT_CLI_SHORT[now.harness], model, effort }
   // No model of its own (Codex's default): the harness names it, once.
-  const short = now.model ? model : AGENT_CLI_SHORT[now.harness]
-  const mid = [short, effort].filter(Boolean).join(" · ")
-  const full = now.model ? [AGENT_CLI_SHORT[now.harness], mid].join(" · ") : mid
-  const forms = [...new Set([short, mid, full])]
-  const widths = forms.map((t) => Math.max(1, toSlots(CHROME_PX + textPx(t))))
+  const short: Part[] = model ? ["model"] : ["harness"]
+  const mid: Part[] = effort ? [...short, "effort"] : short
+  const full: Part[] = model ? ["harness", ...mid] : mid
+  const forms = [short, mid, full].filter((f, i, all) => i === 0 || f.join() !== all[i - 1]!.join())
+  const widths = forms.map((f) => Math.max(1, toSlots(formPx(f, words))))
   // Each longer form takes a little room more, even where two round alike: a step of none would never fold.
   const slots = widths.map((w, i) => (i === 0 ? Math.max(0, w - 1) : Math.max(0.25, w - widths[i - 1]!)))
-  const all = [AGENT_CLI_LABEL[now.harness], model, effort && `${effort} effort`].filter(Boolean).join(" · ")
-  return { harness: now.harness, forms, slots, title: `Runs on ${all} (${from}). Change it`, picked }
+  const all = [AGENT_CLI_LABEL[now.harness], model ?? "its default model", effort && `${effort} effort`].filter(Boolean).join(" · ")
+  return { harness: now.harness, words, forms, slots, title: `Runs on ${all} (${from})`, picked }
 }
 
 /** A model's name for the readout: "Opus 5.5", "GPT-5.6 Sol", "its default model" when the harness picks its own. */
@@ -107,55 +126,74 @@ export function useChatRunsView(scope: ChatRunsScope | null): ChatRunsView | nul
   }, [scope?.kind, taskKey, coordinator, captain, name])
 }
 
-const BUTTON =
-  "inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-xs whitespace-nowrap hover:bg-zinc-800 hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-yard-500/60 focus-visible:outline-none " +
-  "pointer-fine:@min-[32rem]/composer:mr-1 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:min-w-8 pointer-fine:@min-[32rem]/composer:px-1.5"
+/** A part's press: 44px tall under a finger; 32px with a mouse in a box 32rem or wider. */
+const PART =
+  "inline-flex h-11 shrink-0 items-center justify-center gap-1 rounded-md text-xs whitespace-nowrap hover:bg-zinc-800 hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-yard-500/60 focus-visible:outline-none " +
+  "pointer-fine:@min-[32rem]/composer:h-8"
 
 /**
  * The readout on the composer's row. `widths`: from which box width each form shows (lib/composerRow.ts's plan).
- * Until it has loaded it holds one button's space, so the row doesn't shift when it comes.
+ * Its icon (with the harness's name, when there's room), its model and its effort are each a press that opens the
+ * picker aimed at that part. Until it has loaded it holds one button's space, so the row doesn't shift when it comes.
  */
 export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; view: ChatRunsView | null; widths: readonly number[] }) {
-  const [open, setOpen] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
+  const [aim, setAim] = useState<RunsAim | null>(null)
+  const icon = useRef<HTMLButtonElement>(null)
   if (!view) return <span aria-hidden data-testid="chat-runs-pending" className="h-11 w-11 shrink-0 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:w-8" />
   const Icon = HARNESS_ICON[view.harness]
-  const at = (i: number) => widths[i] ?? null
+  // From which width a part shows: the first form that has it.
+  const from = (part: Part) => {
+    const i = view.forms.findIndex((f) => f.includes(part))
+    return i < 0 ? null : (widths[i] ?? null)
+  }
+  const tone = view.picked ? "text-yard-200" : "text-zinc-400"
+  const { harness, model, effort } = view.words
+  const dot = <span aria-hidden className="text-xs text-zinc-600">·</span>
   return (
     <>
-      <button
-        ref={button}
-        type="button"
-        data-testid="chat-runs"
-        title={view.title}
-        aria-label={view.title.replace(/\. Change it$/, ". Change harness, model or effort")}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className={cx(BUTTON, view.picked ? "text-yard-200" : "text-zinc-400")}
-      >
-        <Icon className={cx("h-3.5 w-3.5 shrink-0", view.picked ? "text-yard-400" : "text-zinc-500")} aria-hidden />
-        {/* One form at a time, by the box's width; a narrow box shows the icon alone. */}
-        {view.forms.map((form, i) => (
-          <span key={i} aria-hidden className={cx(onRow(at(i)), i + 1 < view.forms.length && inMenu(at(i + 1)))}>
-            {form}
+      <span data-testid="chat-runs" title={view.title} className="inline-flex shrink-0 items-center pointer-fine:@min-[32rem]/composer:mr-1">
+        <button
+          ref={icon}
+          type="button"
+          data-testid="chat-runs-harness"
+          aria-label={`${view.title}. Change the harness, model or effort`}
+          aria-haspopup="dialog"
+          onClick={() => setAim("harness")}
+          className={cx(PART, "min-w-11 px-1.5 pointer-fine:@min-[32rem]/composer:min-w-8", tone)}
+        >
+          <Icon className={cx("h-3.5 w-3.5 shrink-0", view.picked ? "text-yard-400" : "text-zinc-500")} aria-hidden />
+          <span aria-hidden className={onRow(from("harness"))}>{harness}</span>
+        </button>
+        {model && (
+          <span className={cx("inline-flex items-center", onRow(from("model")))}>
+            {from("harness") !== null && <span className={onRow(from("harness"))}>{dot}</span>}
+            <button type="button" data-testid="chat-runs-model" aria-label={`Model: ${model}. Change it`} aria-haspopup="dialog" onClick={() => setAim("model")} className={cx(PART, "px-1", tone)}>
+              {model}
+            </button>
           </span>
-        ))}
-      </button>
-      {open && <ChatRunsSheet scope={scope} onClose={() => setOpen(false)} returnFocus={() => button.current} />}
+        )}
+        {effort && (
+          <span className={cx("inline-flex items-center", onRow(from("effort")))}>
+            {dot}
+            <button type="button" data-testid="chat-runs-effort" aria-label={`Effort: ${effort}. Change it`} aria-haspopup="dialog" onClick={() => setAim("effort")} className={cx(PART, "px-1 pointer-coarse:min-w-11", tone)}>
+              {effort}
+            </button>
+          </span>
+        )}
+      </span>
+      {aim && <ChatRunsSheet scope={scope} aim={aim} onClose={() => setAim(null)} returnFocus={() => icon.current} />}
     </>
   )
 }
 
-function ChatRunsSheet({ scope, onClose, returnFocus }: { scope: ChatRunsScope; onClose: () => void; returnFocus: () => HTMLElement | null }) {
-  return scope.kind === "task" ? (
-    <TaskRunsSheet task={scope.task} onClose={onClose} returnFocus={returnFocus} />
-  ) : (
-    <ManagerRunsSheet projectId={scope.kind === "captain" ? scope.projectId : null} onClose={onClose} returnFocus={returnFocus} />
-  )
+type SheetProps = { aim: RunsAim; onClose: () => void; returnFocus: () => HTMLElement | null }
+
+function ChatRunsSheet({ scope, ...rest }: { scope: ChatRunsScope } & SheetProps) {
+  return scope.kind === "task" ? <TaskRunsSheet task={scope.task} {...rest} /> : <ManagerRunsSheet projectId={scope.kind === "captain" ? scope.projectId : null} {...rest} />
 }
 
 /** The Coordinator's (`projectId` null) or a Captain's: Default is Settings › Coordinator's. */
-function ManagerRunsSheet({ projectId, onClose, returnFocus }: { projectId: string | null; onClose: () => void; returnFocus: () => HTMLElement | null }) {
+function ManagerRunsSheet({ projectId, aim, onClose, returnFocus }: { projectId: string | null } & SheetProps) {
   const coordinator = useOrchestratorState({ enabled: projectId === null }).data?.runs
   const captain = useCaptainState(projectId ?? "", { enabled: projectId !== null }).data?.runs
   const runs = projectId === null ? coordinator : captain
@@ -173,7 +211,8 @@ function ManagerRunsSheet({ projectId, onClose, returnFocus }: { projectId: stri
     [clis, who, projectId, defaults, name],
   )
   return (
-    <PickerPanel
+    <RunsPanel
+      aim={aim}
       picks={runs?.picks ?? {}}
       now={runs?.runs ?? null}
       options={options}
@@ -191,7 +230,7 @@ function ManagerRunsSheet({ projectId, onClose, returnFocus }: { projectId: stri
  * A task's: its own harness's models and efforts pin its next turns; Default clears them. Another harness continues
  * the task there after a confirm, only while it rests between turns.
  */
-function TaskRunsSheet({ task, onClose, returnFocus }: { task: Task; onClose: () => void; returnFocus: () => HTMLElement | null }) {
+function TaskRunsSheet({ task, aim, onClose, returnFocus }: { task: Task } & SheetProps) {
   const pins = useTaskPins()
   const continuation = useContinueTask()
   const clis = useHarnesses(task.agentCli)
@@ -203,7 +242,7 @@ function TaskRunsSheet({ task, onClose, returnFocus }: { task: Task; onClose: ()
     [task.agentCli, task.status, resting],
   )
   const options = useMemo<PickerOptions>(
-    () => ({ clis, heading: "Task runs on", defaultDetail: `The project's or Settings' choice, on ${AGENT_CLI_SHORT[task.agentCli]}`, where: { projectId: task.projectId, runsOn: task.runsOn }, defaults: saved, blocked }),
+    () => ({ clis, heading: "Task runs on", defaultDetail: `The project's or Settings' choice, on ${AGENT_CLI_SHORT[task.agentCli]}`, where: { projectId: task.projectId, runsOn: task.runsOn }, defaults: saved, blocked, efforts: CODEX_EFFORTS }),
     [clis, task.agentCli, task.projectId, task.runsOn, saved, blocked],
   )
   const picks: AnyPicks = task.model || task.effort ? { harness: task.agentCli, model: task.model, effort: task.effort } : {}
@@ -218,5 +257,5 @@ function TaskRunsSheet({ task, onClose, returnFocus }: { task: Task; onClose: ()
     })
     if (ok) continuation.mutate({ taskId: task.id, agent: harness, ...(p.model ? { model: p.model } : {}), ...(p.effort ? { effort: p.effort } : {}) })
   }
-  return <PickerPanel picks={picks} now={taskNow(task)} options={options} onClose={onClose} returnFocus={returnFocus} onPick={(p) => void pick(p)} />
+  return <RunsPanel aim={aim} picks={picks} now={taskNow(task)} options={options} onClose={onClose} returnFocus={returnFocus} onPick={(p) => void pick(p)} />
 }

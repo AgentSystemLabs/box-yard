@@ -39,7 +39,8 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react"
-import { PickerPanel, ThreadPicker, ThreadPickerLine, PICKER_SLOTS, useThreadRuns } from "./ThreadPicker"
+import { ThreadPicker, ThreadPickerLine, PICKER_SLOTS, useThreadRuns } from "./ThreadPicker"
+import { RunsPanel, type RunsAim } from "./RunsPanel"
 import { COMPOSER_FOOTER, Composer } from "./Composer"
 import { ComposerIcon } from "./ChatIcons"
 import { RouteLine, routerName } from "./ThreadRoute"
@@ -328,7 +329,8 @@ export function ThreadView({
   )
   const configure = useThreadPicks(chat, id)
   const runs = useThreadRuns(chat, picks, thread?.runs)
-  const [picking, setPicking] = useState(false)
+  // Open, aimed at the part of the chip that was pressed (undefined: the More menu's line).
+  const [picking, setPicking] = useState<RunsAim | undefined | false>(false)
   const pickerChip = useRef<HTMLButtonElement>(null)
   const pick = (next: ThreadPicks) => {
     setPicking(false)
@@ -640,11 +642,11 @@ export function ThreadView({
         label={thread || reply ? "Reply in this thread" : quoted ? "Ask about the highlighted text" : "Ask about this task"}
         panelRef={pane}
         className={cx(COMPOSER_FOOTER, "px-3", column)}
-        tools={<ThreadPicker chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={() => setPicking(true)} buttonRef={pickerChip} />}
-        toolsMenu={<ThreadPickerLine chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={() => setPicking(true)} />}
+        tools={<ThreadPicker chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={(aim) => setPicking(aim)} buttonRef={pickerChip} />}
+        toolsMenu={<ThreadPickerLine chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={() => setPicking(undefined)} />}
         toolSlots={THREAD_TOOLS}
       />
-      {picking && <PickerPanel chat={chat} picks={picks} now={runs} onPick={(p) => pick(p as ThreadPicks)} onClose={() => setPicking(false)} returnFocus={() => (pickerChip.current?.checkVisibility?.() ?? true ? pickerChip.current : input.current)} />}
+      {picking !== false && <RunsPanel aim={picking} picks={picks} now={runs} onPick={(p) => pick(p as ThreadPicks)} onClose={() => setPicking(false)} returnFocus={() => (pickerChip.current?.checkVisibility?.() ?? true ? pickerChip.current : input.current)} />}
     </div>
   )
 }
