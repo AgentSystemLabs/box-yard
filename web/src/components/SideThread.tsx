@@ -23,6 +23,7 @@ import {
   AlertTriangle,
   Bot,
   CircleCheck,
+  CircleDollarSign,
   CornerLeftUp,
   Forward,
   ListPlus,
@@ -45,6 +46,7 @@ import { RouteLine, routerName } from "./ThreadRoute"
 import { StickyScroll, type StickyScrollHandle } from "./StickyScroll"
 import { DismissButton } from "./Modal"
 import { MessageMenu, type MenuItem } from "./MessageActions"
+import { SpendSheet, type SpendScope } from "./SpendBreakdown"
 import { LineIcon, Markdown, TAP_AREA, cx } from "./ui"
 import { NewTaskPopover, quotePreview } from "./NewTask"
 import { captainIconFor } from "./CaptainIcon"
@@ -307,6 +309,7 @@ export function ThreadView({
   const more = useRef<HTMLButtonElement>(null)
   const list = useRef<StickyScrollHandle>(null)
   const [menu, setMenu] = useState(false)
+  const [spend, setSpend] = useState(false)
   const busy = Boolean(thread?.busy)
   const reply = thread ? thread.kind === "reply" : draft !== null && (draft.kind ?? "reply") === "reply"
   const anchorId = thread?.anchorId ?? draft?.anchorId ?? null
@@ -407,6 +410,14 @@ export function ThreadView({
     document.querySelector(`[data-chat-id="${CSS.escape(anchorId)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" })
   }
   const back = () => leaveThread(qc, chat, slot)
+  // Its own runs' spend, on its box's row and behind ⋯'s Cost breakdown (one query for both): refetched as a turn ends
+  // (busy goes), which is when the CLI reports a run's cost. A draft has none yet.
+  const spendTitle = `Thread · ${threadTitle(original || thread?.title || "")}`
+  const updatedAt = thread?.updatedAt ?? 0
+  const cost = useMemo<SpendScope | null>(
+    () => (started ? { kind: "thread", id, title: spendTitle, version: `${updatedAt}:${busy}` } : null),
+    [started, id, spendTitle, updatedAt, busy],
+  )
 
   // Follow up: what was learned here, as a draft in the box it goes to (the task's agent, the project's Captain, the
   // Coordinator, or a new task), the caret after it for Cody's own words. Nothing is sent from here.
@@ -444,6 +455,7 @@ export function ThreadView({
   const items: MenuItem[] = [
     ...(inChat ? [{ icon: TextSearch, label: "Show in the chat", run: reveal }] : []),
     ...(thread && busy ? [{ icon: Square, label: "Stop answering", run: () => control.stop(id) }] : []),
+    ...(cost ? [{ icon: CircleDollarSign, label: "Cost breakdown", run: () => setSpend(true) }] : []),
     ...(thread ? [{ icon: Trash2, label: "Delete thread", run: () => void remove() }] : []),
   ]
 
@@ -525,6 +537,7 @@ export function ThreadView({
           </button>
         )}
         {menu && <MessageMenu trigger={more} items={items} onClose={() => setMenu(false)} />}
+        {spend && cost && <SpendSheet scope={cost} onClose={() => setSpend(false)} />}
         {!onTask && (
           <button
             type="button"
@@ -620,6 +633,7 @@ export function ThreadView({
         githubProject={chat === "coordinator" ? null : chat}
         files={false}
         textareaRef={input}
+        cost={cost}
         stop={thread && busy ? { label: `Stop the ${router}'s answer`, onStop: () => control.stop(id) } : null}
         icon={<ComposerIcon kind="side-question" label={`Thread with the ${router}`} />}
         placeholder={reply ? (busy ? "Queue another reply…" : "Reply…") : busy ? "Queue a follow-up…" : thread ? "Reply in this thread…" : quoted ? "Ask about the highlighted text…" : "Ask about this task…"}

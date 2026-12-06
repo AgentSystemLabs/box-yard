@@ -472,6 +472,8 @@ export interface ClaudeUsageRow {
   raw_usage_json: string
   /** What the CLI reported: the session's running token totals (TokenUsage JSON), or null. */
   reported_usage_json: string | null
+  /** The side thread it was for (its spend is still its chat's), or null. */
+  thread_id: string | null
 }
 
 /** A window's last reading for a login (shared/loginLimits.ts LimitWindow). */
@@ -3239,6 +3241,8 @@ export class Store {
     projectId?: string | null
     turnId?: string | null
     sessionId?: string | null
+    /** A side thread's run: the thread (its spend stays its chat's: Store.threadSpend reads it apart). */
+    threadId?: string | null
     model?: string | null
     startedAt: number
     endedAt: number
@@ -3271,8 +3275,8 @@ export class Store {
         `INSERT INTO claude_usage
           (id, source, run_kind, task_id, project_id, turn_id, session_id, model, started_at, ended_at, duration_ms,
            input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens, total_tokens, cost_usd, reported_cost_usd, cost_estimated, raw_usage_json, login_id,
-           reported_usage_json, harness)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           reported_usage_json, harness, thread_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         newId("cu"),
@@ -3298,6 +3302,7 @@ export class Store {
         input.loginId ?? null,
         reportedTokens ? JSON.stringify(reportedTokens) : null,
         input.harness ?? null,
+        input.threadId ?? null,
       )
     return costUsd
   }
@@ -3663,6 +3668,15 @@ export class Store {
   captainSpend(projectId: string): SpendBreakdown {
     const rows = readLedgerClaude(this.db.prepare(`${SPEND_SQL} WHERE ${CAPTAIN_USAGE_IS} AND u.project_id = ?`).all(projectId)) as SpendRow[]
     return buildSpend({ scope: "captain", rows, sessionRates: this.dipRates(rows) })
+  }
+
+  /**
+   * A side thread's cost breakdown: its own runs. They are part of its chat's spend too (the Captain's or the
+   * Coordinator's, by source), and only of that: the thread's figure is a view of them, never added to another total.
+   */
+  threadSpend(threadId: string): SpendBreakdown {
+    const rows = readLedgerClaude(this.db.prepare(`${SPEND_SQL} WHERE u.thread_id = ?`).all(threadId)) as SpendRow[]
+    return buildSpend({ scope: "thread", rows, sessionRates: this.dipRates(rows) })
   }
 
   /** The Coordinator's cost breakdown: its chat, compactions and side threads (the Usage page's Coordinator line). */

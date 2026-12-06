@@ -1977,6 +1977,12 @@ export function createBoxYard(
   api.post("/threads/:id/seen", (req, res) => {
     res.json(threads.seen(req.params.id!))
   })
+  // The thread's cost breakdown (shared/spendBreakdown.ts): its composer's running cost and ⋯'s Cost breakdown. Its runs
+  // are its chat's spend as well (the Captain's or the Coordinator's), so this is a view of them, not more spend.
+  api.get("/threads/:id/usage", (req, res) => {
+    threads.get(req.params.id!)
+    res.json(store.threadSpend(req.params.id!))
+  })
   api.post("/threads/:id/stop", (req, res) => {
     threads.get(req.params.id!)
     threads.stop(req.params.id!)

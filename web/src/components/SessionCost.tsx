@@ -1,5 +1,5 @@
-// A chat's running cost on its composer's row (Composer `cost`): the task's, a Captain's or the Coordinator's spend so
-// far, as quiet text before Send's group, always there. It's the Cost breakdown sheet's own total (the same query, so
+// A chat's running cost on its composer's row (Composer `cost`): the task's, a Captain's, the Coordinator's or a side
+// thread's spend so far, as quiet text before Send's group, always there. It's the Cost breakdown sheet's own total (the same query, so
 // the two never disagree): each run's own step (claude_usage.cost_usd), never the CLI's running session totals summed.
 // It moves when a run is recorded, at a turn's end (the CLI reports cost only in its result). A press opens the sheet.
 import { useState } from "react"
@@ -25,11 +25,18 @@ export function costSlots(text: string): number {
   return Math.max(1, Math.ceil(px / 44 / 0.25) * 0.25)
 }
 
-const scopeWords = (kind: SpendScope["kind"]) => (kind === "task" ? "Session cost so far" : kind === "captain" ? "Captain's cost so far" : "Coordinator's cost so far")
+const SCOPE_WORDS: Record<SpendScope["kind"], string> = {
+  task: "Session cost so far",
+  captain: "Captain's cost so far",
+  coordinator: "Coordinator's cost so far",
+  thread: "This thread's cost so far",
+}
+const scopeWords = (kind: SpendScope["kind"]) => SCOPE_WORDS[kind]
 
 /**
  * What the row says for a breakdown. Until the first one loads, a task shows what its row's spend says
- * (Task.claudeCostUsd: the same runs, before a dip booking's repricing); a Captain or the Coordinator shows nothing (null).
+ * (Task.claudeCostUsd: the same runs, before a dip booking's repricing); a Captain, the Coordinator or a thread shows
+ * nothing (null).
  */
 export function sessionCostView(scope: SpendScope, data: SpendBreakdown | undefined): SessionCostView | null {
   const words = scopeWords(scope.kind)
