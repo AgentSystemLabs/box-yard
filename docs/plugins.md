@@ -28,7 +28,7 @@ On the first start that knows about plugins, an existing install adds what it al
 - Settings' harnesses.
 - Every project's harness and runner (with its GPU cloud).
 - Unfinished tasks' harness, runner and environment.
-- Schedules' runners and threads' harnesses.
+- Threads' harnesses.
 - SSH machines.
 - The default provider.
 

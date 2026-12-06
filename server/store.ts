@@ -60,11 +60,6 @@ import type {
   ProjectNote,
   NoteSuggestion,
   NoteSuggestionStatus,
-  CatchUp,
-  Schedule,
-  ScheduleRun,
-  ScheduleRunStatus,
-  ScheduleTarget,
   SideThread,
   SideThreadKind,
   SideThreadMessage,
@@ -217,7 +212,6 @@ export interface TaskRow {
   created_at: number
   updated_at: number
   last_active_at: number
-  schedule_id: string | null
   context_tokens: number | null
   context_window: number | null
   compact_pending: number
@@ -241,7 +235,7 @@ export interface TaskRow {
   /** Where it last ran once its box let it go: a Place plus leftAt (Task.placement.last). */
   last_place_json?: string | null
   placed_how?: string | null
-  /** Who started the task: cody, orchestrator, captain:<project>, schedule or hook:<hook>; null on old rows. */
+  /** Who started the task: cody, orchestrator, captain:<project> or hook:<hook> (schedule on old rows); null on old rows. */
   source: string | null
   pr_head_sha: string | null
   pr_labels_json: string | null
@@ -320,76 +314,6 @@ export interface TaskTurnRow {
   box_id: string | null
   /** The model its CLI said it runs on (an alias's real model, a harness's default); null until it says. */
   ran_model: string | null
-}
-
-interface ScheduleRunRow {
-  id: string
-  schedule_id: string
-  status: ScheduleRunStatus
-  reason: ScheduleRun["reason"]
-  prompt: string
-  due_at: number
-  chat_message_id: string | null
-  error: string | null
-  created_at: number
-  started_at: number | null
-  finished_at: number | null
-}
-
-interface ScheduleRow {
-  id: string
-  target: ScheduleTarget
-  project_id: string | null
-  runs_on: Runner | null
-  name: string
-  cron: string
-  timezone: string
-  prompt: string
-  enabled: number
-  catch_up: CatchUp
-  allow_overlap: number
-  next_run_at: number | null
-  last_run_at: number | null
-  last_task_id: string | null
-  last_skip_reason: string | null
-  run_count: number
-  qstash_id: string | null
-  created_at: number
-  updated_at: number
-}
-
-export type SchedulePatch = Partial<{
-  runsOn: Runner | null
-  name: string
-  cron: string
-  timezone: string
-  prompt: string
-  enabled: boolean
-  catchUp: CatchUp
-  allowOverlap: boolean
-  nextRunAt: number | null
-  lastRunAt: number | null
-  lastTaskId: string | null
-  lastSkipReason: string | null
-  runCount: number
-  qstashId: string | null
-}>
-
-const SCHEDULE_COLUMNS: Record<keyof SchedulePatch, string> = {
-  runsOn: "runs_on",
-  name: "name",
-  cron: "cron",
-  timezone: "timezone",
-  prompt: "prompt",
-  enabled: "enabled",
-  catchUp: "catch_up",
-  allowOverlap: "allow_overlap",
-  nextRunAt: "next_run_at",
-  lastRunAt: "last_run_at",
-  lastTaskId: "last_task_id",
-  lastSkipReason: "last_skip_reason",
-  runCount: "run_count",
-  qstashId: "qstash_id",
 }
 
 /** An unseen Captain notice, with what its WakeLoopGuard counts it by and its meta (a notes retro's suggestion ids). */
@@ -1643,7 +1567,6 @@ export class Store {
       pendingCount: pending.n,
       queueRev: pending.n ? `${pending.n}.${pending.v}.${pending.d}.${pending.t}` : "",
       lastArchivedAt: row.last_archived_at,
-      scheduleId: row.schedule_id ?? null,
       startedBy: row.source ?? null,
       outcome: parseOutcome(row.outcome),
       contextTokens: row.context_tokens ?? null,
@@ -1883,7 +1806,6 @@ export class Store {
     prompt: string
     env?: Record<string, string>
     branch?: string | null
-    scheduleId?: string | null
     model?: string | null
     effort?: Effort | null
     routingRule?: string | null
@@ -1916,8 +1838,8 @@ export class Store {
     const id = input.id ?? newId("task")
     this.db
       .prepare(
-        `INSERT INTO tasks (id, project_id, title, prompt, status, session_id, branch, env_json, schedule_id, model, effort, routing_rule, routing_reason, created_at, updated_at, last_active_at)
-         VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (id, project_id, title, prompt, status, session_id, branch, env_json, model, effort, routing_rule, routing_reason, created_at, updated_at, last_active_at)
+         VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -1927,7 +1849,6 @@ export class Store {
         randomUUID(),
         input.branch ?? null,
         JSON.stringify(input.env ?? {}),
-        input.scheduleId ?? null,
         input.model ?? null,
         input.effort ?? null,
         input.routingRule ?? null,
@@ -3218,7 +3139,7 @@ export class Store {
   }
 
   /**
-   * A quiet run's notices (like "Schedule … started a run") are never forwarded: mark every unseen one about
+   * A quiet run's notices (like "hook … started a new task") are never forwarded: mark every unseen one about
    * the task as seen, for its Captain and for the Coordinator, so neither wakes up or reads them later.
    */
   dropTaskNotices(taskId: string) {
@@ -3593,14 +3514,13 @@ export class Store {
     const claude = this.db
       .prepare(
         `SELECT u.source, u.project_id AS projectId, p.name AS projectName, u.task_id AS taskId, t.title AS taskTitle,
-          t.schedule_id AS scheduleId, s.name AS scheduleName, u.model, u.started_at AS startedAt, u.duration_ms AS durationMs,
+          u.model, u.started_at AS startedAt, u.duration_ms AS durationMs,
           u.cost_usd AS costUsd, u.input_tokens AS inputTokens, u.cache_creation_input_tokens AS cacheCreationInputTokens,
           u.cache_read_input_tokens AS cacheReadInputTokens, u.output_tokens AS outputTokens, u.total_tokens AS totalTokens,
           u.login_id AS loginId, COALESCE(l.label, ls.label) AS loginLabel, COALESCE(l.last4, ls.last4) AS loginLast4
          FROM claude_usage u
          LEFT JOIN projects p ON p.id = u.project_id
          LEFT JOIN tasks t ON t.id = u.task_id
-         LEFT JOIN schedules s ON s.id = t.schedule_id
          LEFT JOIN agent_logins l ON l.id = u.login_id
          LEFT JOIN agent_login_status ls ON ls.login_id = u.login_id
          WHERE u.started_at >= ? AND u.started_at < ?`,
@@ -4217,188 +4137,6 @@ export class Store {
       .prepare(`SELECT * FROM turn_timings WHERE ${where.join(" AND ")} ORDER BY ended_at DESC LIMIT ?`)
       .all(...args, filter.limit ?? 5000) as TurnTimingRow[]
     return rows.map(timingFromRow)
-  }
-
-  // ---------- schedules ----------
-
-  private scheduleFromRow(r: ScheduleRow): Schedule {
-    return {
-      id: r.id,
-      target: r.target,
-      projectId: r.project_id,
-      runsOn: parseRunsOn(r.runs_on),
-      name: r.name,
-      cron: r.cron,
-      timezone: r.timezone,
-      prompt: r.prompt,
-      enabled: Boolean(r.enabled),
-      catchUp: r.catch_up,
-      allowOverlap: Boolean(r.allow_overlap),
-      nextRunAt: r.next_run_at,
-      lastRunAt: r.last_run_at,
-      lastTaskId: r.last_task_id,
-      lastSkipReason: r.last_skip_reason,
-      runCount: r.run_count,
-      qstashId: r.qstash_id,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-    }
-  }
-
-  listSchedules(filter: { projectId?: string; target?: ScheduleTarget } = {}): Schedule[] {
-    const where: string[] = []
-    const args: string[] = []
-    if (filter.projectId) (where.push("project_id = ?"), args.push(filter.projectId))
-    if (filter.target) (where.push("target = ?"), args.push(filter.target))
-    const rows = this.db.prepare(`SELECT * FROM schedules ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at ASC`).all(...args)
-    return (rows as ScheduleRow[]).map((r) => this.scheduleFromRow(r))
-  }
-
-  getSchedule(id: string): Schedule | null {
-    const row = this.db.prepare("SELECT * FROM schedules WHERE id = ?").get(id) as ScheduleRow | undefined
-    return row ? this.scheduleFromRow(row) : null
-  }
-
-  findSchedule(idOrName: string): Schedule | null {
-    const row = this.db
-      .prepare("SELECT * FROM schedules WHERE id = ? OR name = ? COLLATE NOCASE ORDER BY created_at ASC LIMIT 1")
-      .get(idOrName, idOrName) as ScheduleRow | undefined
-    return row ? this.scheduleFromRow(row) : null
-  }
-
-  /** Enabled schedules whose next run is at or before `now`. */
-  dueSchedules(now: number): Schedule[] {
-    const rows = this.db
-      .prepare("SELECT * FROM schedules WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at ASC")
-      .all(now) as ScheduleRow[]
-    return rows.map((r) => this.scheduleFromRow(r))
-  }
-
-  createSchedule(input: {
-    id?: string
-    target?: ScheduleTarget
-    projectId: string | null
-    runsOn?: Runner | null
-    name: string
-    cron: string
-    timezone: string
-    prompt: string
-    enabled?: boolean
-    catchUp?: CatchUp
-    allowOverlap?: boolean
-    nextRunAt: number | null
-  }): Schedule {
-    const now = Date.now()
-    const id = input.id ?? newId("sch")
-    this.db
-      .prepare(
-        `INSERT INTO schedules (id, target, project_id, runs_on, name, cron, timezone, prompt, enabled, catch_up, allow_overlap, next_run_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        id,
-        input.target ?? "project",
-        input.projectId,
-        input.runsOn ?? null,
-        input.name.trim(),
-        input.cron.trim(),
-        input.timezone,
-        input.prompt,
-        input.enabled === false ? 0 : 1,
-        input.catchUp ?? "once",
-        input.allowOverlap ? 1 : 0,
-        input.nextRunAt,
-        now,
-        now,
-      )
-    return this.getSchedule(id)!
-  }
-
-  updateSchedule(id: string, patch: SchedulePatch): Schedule {
-    const sets: string[] = []
-    const args: unknown[] = []
-    for (const [key, value] of Object.entries(patch) as [keyof SchedulePatch, unknown][]) {
-      if (value === undefined) continue
-      sets.push(`${SCHEDULE_COLUMNS[key]} = ?`)
-      args.push(typeof value === "boolean" ? (value ? 1 : 0) : value)
-    }
-    sets.push("updated_at = ?")
-    args.push(Date.now(), id)
-    const res = this.db.prepare(`UPDATE schedules SET ${sets.join(", ")} WHERE id = ?`).run(...args)
-    if (res.changes === 0) throw new NotFoundError(`Schedule ${id} not found`)
-    return this.getSchedule(id)!
-  }
-
-  /**
-   * Move a schedule's next run from `expected` to `next`, only if nobody else
-   * did first. This is what makes a run fire once even when the local timer
-   * and a QStash delivery race each other.
-   */
-  claimRun(id: string, expected: number | null, next: number | null): boolean {
-    const res = this.db
-      .prepare("UPDATE schedules SET next_run_at = ?, updated_at = ? WHERE id = ? AND next_run_at IS ?")
-      .run(next, Date.now(), id, expected)
-    return res.changes === 1
-  }
-
-  deleteSchedule(id: string) {
-    this.db.prepare("DELETE FROM schedules WHERE id = ?").run(id)
-  }
-
-  // ---------- orchestrator schedule runs ----------
-
-  private runFromRow(r: ScheduleRunRow): ScheduleRun {
-    return {
-      id: r.id,
-      scheduleId: r.schedule_id,
-      status: r.status,
-      reason: r.reason,
-      prompt: r.prompt,
-      dueAt: r.due_at,
-      chatMessageId: r.chat_message_id,
-      error: r.error,
-      createdAt: r.created_at,
-      startedAt: r.started_at,
-      finishedAt: r.finished_at,
-    }
-  }
-
-  createScheduleRun(input: { scheduleId: string; prompt: string; reason: ScheduleRun["reason"]; dueAt: number }): ScheduleRun {
-    const id = newId("run")
-    this.db
-      .prepare("INSERT INTO schedule_runs (id, schedule_id, status, reason, prompt, due_at, created_at) VALUES (?, ?, 'queued', ?, ?, ?, ?)")
-      .run(id, input.scheduleId, input.reason, input.prompt, input.dueAt, Date.now())
-    return this.getScheduleRun(id)!
-  }
-
-  getScheduleRun(id: string): ScheduleRun | null {
-    const row = this.db.prepare("SELECT * FROM schedule_runs WHERE id = ?").get(id) as ScheduleRunRow | undefined
-    return row ? this.runFromRow(row) : null
-  }
-
-  updateScheduleRun(id: string, patch: Partial<Pick<ScheduleRun, "status" | "chatMessageId" | "error" | "startedAt" | "finishedAt">>): ScheduleRun {
-    const cols = { status: "status", chatMessageId: "chat_message_id", error: "error", startedAt: "started_at", finishedAt: "finished_at" } as const
-    const sets: string[] = []
-    const args: unknown[] = []
-    for (const [k, v] of Object.entries(patch) as [keyof typeof cols, unknown][]) {
-      if (v === undefined) continue
-      sets.push(`${cols[k]} = ?`)
-      args.push(v)
-    }
-    if (sets.length) this.db.prepare(`UPDATE schedule_runs SET ${sets.join(", ")} WHERE id = ?`).run(...args, id)
-    return this.getScheduleRun(id)!
-  }
-
-  /** Runs of one schedule (or all of them), newest first. */
-  listScheduleRuns(filter: { scheduleId?: string; status?: ScheduleRunStatus[]; limit?: number } = {}): ScheduleRun[] {
-    const where: string[] = []
-    const args: unknown[] = []
-    if (filter.scheduleId) (where.push("schedule_id = ?"), args.push(filter.scheduleId))
-    if (filter.status?.length) (where.push(`status IN (${filter.status.map(() => "?").join(",")})`), args.push(...filter.status))
-    const rows = this.db
-      .prepare(`SELECT * FROM schedule_runs ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
-      .all(...args, filter.limit ?? 200) as ScheduleRunRow[]
-    return rows.map((r) => this.runFromRow(r))
   }
 
   // ---------- subscription limits (server/loginLimits.ts) ----------

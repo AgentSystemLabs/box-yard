@@ -159,7 +159,7 @@ export const ChatPanel = memo(function ChatPanel({ conversation }: { conversatio
   const usageAt = useOrchestratorState().data?.usage.updatedAt ?? null
   const cost = useMemo<SpendScope>(() => ({ kind: "coordinator", version: `${usageAt ?? ""}:${talking}` }), [usageAt, talking])
 
-  // Links to a chat message (e.g. a schedule run, a reply's "from:" line): go to it in the transcript, rendering it
+  // Links to a chat message (e.g. a hook run, a reply's "from:" line): go to it in the transcript, rendering it
   // first if it's older than the rendered part and opening the group it's in.
   const plainRef = useRef(plain)
   plainRef.current = plain

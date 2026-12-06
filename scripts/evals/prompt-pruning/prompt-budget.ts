@@ -92,7 +92,6 @@ async function toolsOf(caller: McpCaller) {
     hub: yard.hub,
     artifacts: null as never,
     publicUrl: () => "",
-    scheduler: yard.scheduler,
     captains: yard.captains,
     settings: yard.settings,
     settingsTools: yard.settingsTools,

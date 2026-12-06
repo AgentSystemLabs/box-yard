@@ -372,7 +372,6 @@ async function reset(kase: Case) {
       await yard.tasks.deleteTask(id).catch((err) => console.error(`couldn't delete ${id}: ${(err as Error).message}`))
     }
   }
-  db.prepare("DELETE FROM schedules WHERE project_id = ?").run(projectId)
   // The seeded tasks as they were.
   for (const t of SEED_TASKS) {
     const id = seeded.get(t.alias)!

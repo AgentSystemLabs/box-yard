@@ -1863,7 +1863,6 @@ function AboutPanel({ onReset, resetting }: { onReset: () => void; resetting: bo
         </AboutRow>
         <AboutRow label="Claude CLI">{h ? (h.claude.available ? <span className="font-mono">{h.claude.version}</span> : <span className="text-red-300">not found</span>) : "…"}</AboutRow>
         <AboutRow label="Event bus">{h ? (h.bus === "redis" ? "Upstash Redis" : "Local files") : "…"}</AboutRow>
-        <AboutRow label="Scheduler">{h ? (h.scheduler === "qstash" ? "QStash + server timer" : "Server timer") : "…"}</AboutRow>
         <AboutRow label="Default time zone">{server.data?.defaultTimezone ?? "…"}</AboutRow>
         <AboutRow label="Max upload">{server.data ? `${server.data.maxUploadMb} MB` : "…"}</AboutRow>
         <AboutRow label="Links">

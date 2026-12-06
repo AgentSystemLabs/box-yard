@@ -45,7 +45,7 @@ export function App() {
   useServerEvents(authed)
   // Every Captain's conversation, in memory after the first paint, so switching to one is instant.
   usePrefetchCaptains(authed)
-  // Settings, project settings and schedules load on demand; fetch them in the background so opening one is instant.
+  // Settings and project settings load on demand; fetch them in the background so opening one is instant.
   useWarmLazyParts(authed)
   // A task's conversation starts loading when a press, a resting hover or focus says it's about to open.
   useWarmTaskOnIntent(authed)

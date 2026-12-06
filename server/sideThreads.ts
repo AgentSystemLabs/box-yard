@@ -97,8 +97,6 @@ export const THREAD_TOOLS: ReadonlySet<string> = new Set([
   "read_artifact",
   "list_notes",
   "list_note_suggestions",
-  "list_schedules",
-  "list_schedule_runs",
   "list_hooks",
   "list_hook_runs",
   "pool_status",
@@ -315,7 +313,7 @@ export function threadPrompt(o: {
     o.anchorText ? `The highlighted passage is from this message:\n${quoteBlock(o.anchorText)}` : null,
     o.quote.trim() ? `Highlighted:\n${quoteBlock(o.quote)}` : null,
     own(
-      "Answer briefly and directly. This thread is read-only: you may look things up (get_task, list_tasks, search_history, read_artifact and the other list_, get_ and read_ tools), but nothing that changes Box Yard works here (no create_task, send_to_task, schedules, settings or other changes). If Cody wants something done, say what you would do; Cody can ask for it in the main chat. No next-step block in this thread.",
+      "Answer briefly and directly. This thread is read-only: you may look things up (get_task, list_tasks, search_history, read_artifact and the other list_, get_ and read_ tools), but nothing that changes Box Yard works here (no create_task, send_to_task, hooks, settings or other changes). If Cody wants something done, say what you would do; Cody can ask for it in the main chat. No next-step block in this thread.",
     ),
     `${own("Cody")}'s question:\n${o.question}`,
   ]
@@ -343,7 +341,7 @@ export function nestedPrompt(o: { quote: string; question: string; context: stri
 }
 
 const NESTED_READ_ONLY =
-  "This thread is read-only: you may look things up (get_task, list_tasks, search_history, read_artifact and the other list_, get_ and read_ tools), but nothing that changes Box Yard works here (no create_task, send_to_task, schedules, settings or other changes). If Cody wants something done, say what you would do; Cody can ask for it in the main chat. No next-step block in this thread."
+  "This thread is read-only: you may look things up (get_task, list_tasks, search_history, read_artifact and the other list_, get_ and read_ tools), but nothing that changes Box Yard works here (no create_task, send_to_task, hooks, settings or other changes). If Cody wants something done, say what you would do; Cody can ask for it in the main chat. No next-step block in this thread."
 
 /** The thread a nested one was asked from, for a session that can't fork it: what it started on, then what was said (cut like the chat's replay). */
 export function parentTranscript(parent: Pick<SideThread, "kind" | "quote">, messages: SideThreadMessage[], ownerName?: string): string {
@@ -376,7 +374,7 @@ export function replyPrompt(o: { original: string; reply: string; context: strin
     o.rules
       ? o.rules
       : own(
-          "Answer the reply in light of that message, briefly and directly. This thread is read-only: you may look things up (get_task, list_tasks, search_history, read_artifact and the other list_, get_ and read_ tools), but nothing that changes Box Yard works here (no create_task, send_to_task, schedules, settings or other changes). If Cody wants something done, say what you would do; Cody can ask for it in the main chat. No next-step block in this thread.",
+          "Answer the reply in light of that message, briefly and directly. This thread is read-only: you may look things up (get_task, list_tasks, search_history, read_artifact and the other list_, get_ and read_ tools), but nothing that changes Box Yard works here (no create_task, send_to_task, hooks, settings or other changes). If Cody wants something done, say what you would do; Cody can ask for it in the main chat. No next-step block in this thread.",
         ),
     `${own("Cody")}'s reply:\n${o.reply}`,
   ]
@@ -398,7 +396,7 @@ export function routeRules(o: { task: { id: string; title: string } | null; owne
       ? `- An instruction or feedback for the agent working on the task "${o.task.title}" (${o.task.id}): what to change, fix or try, an answer to its question, a go-ahead. Reply with only [[route:agent]]. ${own("Box Yard sends Cody's words to that agent unchanged.")}`
       : null,
     own(
-      "- Something only your main chat can do: start, split, stop, merge or reprioritise tasks, a message to another task, settings, schedules. Reply with only [[route:chat]]. Box Yard posts it in your main chat, where you act on it with all your tools.",
+      "- Something only your main chat can do: start, split, stop, merge or reprioritise tasks, a message to another task, settings, hooks. Reply with only [[route:chat]]. Box Yard posts it in your main chat, where you act on it with all your tools.",
     ),
     own("If you aren't sure, answer here and end with one short line offering to send it on. Cody sees where each message went and can send it the other way with one tap."),
     own(
@@ -432,7 +430,7 @@ export function chatForward(original: string, content: string): string {
 
 /** The read-only rule every thread's first prompt ends with. */
 const READ_ONLY_RULE =
-  "This thread is read-only: you may look things up (get_task, list_tasks, search_history, read_artifact and the other list_, get_ and read_ tools), but nothing that changes Box Yard works here (no create_task, send_to_task, schedules, settings or other changes). If Cody wants something done, say what you would do; Cody can ask for it in the main chat or send it to the task from its card. No next-step block in this thread."
+  "This thread is read-only: you may look things up (get_task, list_tasks, search_history, read_artifact and the other list_, get_ and read_ tools), but nothing that changes Box Yard works here (no create_task, send_to_task, hooks, settings or other changes). If Cody wants something done, say what you would do; Cody can ask for it in the main chat or send it to the task from its card. No next-step block in this thread."
 
 /** A task's updates in the chat, oldest first, one line each (cut), for a task thread's first prompt. */
 export function noticeLines(notices: ChatMessage[]): string {

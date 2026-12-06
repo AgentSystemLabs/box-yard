@@ -52,7 +52,7 @@
 // without printing anything, as a warm process that crashed between turns would (server/warmClaude.ts).
 // FAKE_CLAUDE_GATE (env) holds each turn until a test says how it ends; see worker().
 // With no marker the worker writes a file, publishes it, and calls finish (it rests, ready for review: only Cody marks
-// a task done). [noop] calls finish with outcome "noop" (a quiet schedule run), even alongside [ask] or [fail].
+// a task done). [noop] calls finish with outcome "noop" (a quiet time-hook run), even alongside [ask] or [fail].
 // [pr] ends the turn without finish, like an agent that opened a PR and waits for review.
 // [gh-pr:<owner>/<repo>#<n>] opens that PR from the shell as `gh pr create` does (a Bash call whose result is the PR's
 // URL), and [gh-pr-exists:<owner>/<repo>#<n>] runs into it ("already exists", exit 1); either then ends like [pr].
@@ -573,16 +573,18 @@ async function orchestrator(mcp, prompt) {
     const r = await useTool(mcp, "create_task", { project: m[1].trim(), title: m[2].trim(), prompt: (m[3] ?? m[2]).trim() })
     lines.push(r.startsWith("{") ? `Started task **${m[2].trim()}** in ${m[1].trim()}.` : `Couldn't start that task: ${r}`)
   }
-  const scheduleRe = /^schedule\s+([\w .-]+?)\s+"([^"]+)":\s*(.+?)(?:\s+--\s+(.+))?$/gim
-  while ((m = scheduleRe.exec(text))) {
-    const r = await useTool(mcp, "create_schedule", { project: m[1].trim(), cron: m[2], name: m[3].trim(), prompt: (m[4] ?? m[3]).trim() })
-    lines.push(r.startsWith("{") ? `Scheduled **${m[3].trim()}** in ${m[1].trim()} (\`${m[2]}\`).` : `Couldn't create that schedule: ${r}`)
+  // A project time hook that starts a task each run: `every <project> "<cron>": <name> -- <prompt>`
+  const everyRe = /^every\s+([\w .-]+?)\s+"([^"]+)":\s*(.+?)(?:\s+--\s+(.+))?$/gim
+  while ((m = everyRe.exec(text))) {
+    const name = m[3].trim()
+    const r = await useTool(mcp, "create_hook", { project: m[1].trim(), name, trigger: "time", cron: m[2], action: "create_task", task_title: name, prompt: (m[4] ?? m[3]).trim(), enabled: true })
+    lines.push(r.startsWith("{") ? `Made the time hook **${name}** in ${m[1].trim()} (\`${m[2]}\`).` : `Couldn't create that time hook: ${r}`)
   }
-  // Orchestrator schedule (no project): `oschedule "<cron>": <name> -- <prompt>`
-  const oscheduleRe = /^oschedule\s+"([^"]+)":\s*(.+?)(?:\s+--\s+(.+))?$/gim
-  while ((m = oscheduleRe.exec(text))) {
-    const r = await useTool(mcp, "create_schedule", { cron: m[1], name: m[2].trim(), prompt: (m[3] ?? m[2]).trim() })
-    lines.push(r.startsWith("{") ? `Scheduled **${m[2].trim()}** for the orchestrator (\`${m[1]}\`).` : `Couldn't create that schedule: ${r}`)
+  // A global time hook that messages the Coordinator: `oevery "<cron>": <name> -- <prompt>`
+  const oeveryRe = /^oevery\s+"([^"]+)":\s*(.+?)(?:\s+--\s+(.+))?$/gim
+  while ((m = oeveryRe.exec(text))) {
+    const r = await useTool(mcp, "create_hook", { name: m[2].trim(), trigger: "time", cron: m[1], action: "message_coordinator", prompt: (m[3] ?? m[2]).trim(), enabled: true })
+    lines.push(r.startsWith("{") ? `Made the time hook **${m[2].trim()}** for the Coordinator (\`${m[1]}\`).` : `Couldn't create that time hook: ${r}`)
   }
   const captainRe = /^(ask|tell) captain\s+([\w .-]+?):\s*(.+)$/gim
   while ((m = captainRe.exec(text))) {
@@ -594,8 +596,8 @@ async function orchestrator(mcp, prompt) {
     await useTool(mcp, "wait_for_captain", { project: m[1].trim(), timeout_seconds: 30 })
     lines.push(`The ${m[1].trim()} Captain is done.`)
   }
-  if ((m = text.match(/^delete schedule\s+(.+?)\s*$/im))) {
-    lines.push(await useTool(mcp, "delete_schedule", { schedule: m[1] }))
+  if ((m = text.match(/^delete hook\s+(.+?)\s*$/im))) {
+    lines.push(await useTool(mcp, "delete_hook", { hook: m[1] }))
   }
   // Cody's messages forwarded from a task's chat (TaskManager.forwardToCaptain): the task's queue comes with each.
   const forwardRe = /^\[From [^\n]+?, sent from the chat of task .*?\((task_[\w-]+)\)[^\n]*\]\n([\s\S]*?)(?=\n\[From |(?![\s\S]))/gm
@@ -620,7 +622,7 @@ async function orchestrator(mcp, prompt) {
     lines.push(
       tasks.length ? `Here's the yard:\n${tasks.map((t) => `- **${t.title}** (${t.project}): ${t.status}`).join("\n")}` : "No tasks yet.",
       "",
-      "_This is the mock Claude. Try `create project demo`, then `task demo: Write a haiku -- write a haiku about boxes [artifact]`, or `schedule demo \"*/5 * * * *\": Haiku drop -- write a haiku [artifact]`._",
+      "_This is the mock Claude. Try `create project demo`, then `task demo: Write a haiku -- write a haiku about boxes [artifact]`, or `every demo \"*/5 * * * *\": Haiku drop -- write a haiku [artifact]`._",
     )
   }
   if (/\[slow\]/i.test(text)) await sleep(2000)

@@ -5,7 +5,7 @@ import { errorMessage } from "./util/retry.js"
 /**
  * Live pull request state. Every task with a PR that isn't merged or closed yet, in any status, is polled
  * about once a minute with one batched GraphQL query per token (up to PR_BATCH PRs each), so a
- * PR merged by someone else (Cody, the PR Merger schedule) moves its task from pr_ready to done.
+ * PR merged by someone else (Cody, a merge hook) moves its task from pr_ready to done.
  * Before the Coordinator or a Captain is told a PR's state (list_inbox, get_task, list_tasks), any state
  * older than PR_REPORT_FRESH_MS is asked again (ensureFresh), so a missed poll never reaches Cody as
  * "waiting on you".

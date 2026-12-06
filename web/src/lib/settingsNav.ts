@@ -130,7 +130,7 @@ export const SETTINGS_SECTIONS: SectionInfo[] = [
     key: "hooks",
     label: "Hooks",
     description:
-      "Global hooks: automations the Coordinator runs on every project's task events. Project hooks are on each project's Hooks tab.",
+      "Global hooks: automations the Coordinator runs on every project's task events, or at set times for recurring work. Project hooks are on each project's Hooks tab.",
     fields: [],
   },
   {

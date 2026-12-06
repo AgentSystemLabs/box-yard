@@ -273,7 +273,7 @@ function extensionOnlyScore(item: PaletteItem, q: string): number | null {
 // ------------------------------------------------------------------ boosts
 
 /** Tasks win ties against everything else, files included. */
-export const KIND_BOOST: Record<PaletteKind, number> = { task: 60, pr: 60, project: 30, page: 20, setting: 10, schedule: 10, action: 0, box: 0, artifact: 0 }
+export const KIND_BOOST: Record<PaletteKind, number> = { task: 60, pr: 60, project: 30, page: 20, setting: 10, action: 0, box: 0, artifact: 0 }
 /** Enough to lift any file match over any task match. */
 export const FILE_INTENT_BOOST = 600
 const ACTIVE_BOOST: Partial<Record<TaskStatus, number>> = { needs_input: 20, pr_ready: 20, working: 12, starting: 12, queued: 8, waiting: 8, failed: 6 }
@@ -311,7 +311,7 @@ function scoreIndexed(entry: IndexedItem, q: string, words: string[], ctx: RankC
 
 // ------------------------------------------------------------------ groups
 
-export type GroupKey = "waiting" | "working" | "recent" | "command" | "setting" | "task" | "subtask" | "pr" | "project" | "schedule" | "artifact" | "box"
+export type GroupKey = "waiting" | "working" | "recent" | "command" | "setting" | "task" | "subtask" | "pr" | "project" | "artifact" | "box"
 
 export interface PaletteGroup {
   key: GroupKey
@@ -333,18 +333,17 @@ export const GROUP_LABEL: Record<GroupKey, string> = {
   subtask: "Sub-tasks",
   pr: "Pull requests",
   project: "Projects",
-  schedule: "Schedules",
   artifact: "Files",
   box: "Boxes",
 }
 
 /** Rows a group shows before "Show N more". Sub-tasks get few: a tree of them can share every word of its parent's title. */
-export const GROUP_CAP: Record<GroupKey, number> = { waiting: 5, working: 5, recent: 5, command: 4, setting: 3, task: 5, subtask: 3, pr: 5, project: 3, schedule: 3, artifact: 3, box: 3 }
+export const GROUP_CAP: Record<GroupKey, number> = { waiting: 5, working: 5, recent: 5, command: 4, setting: 3, task: 5, subtask: 3, pr: 5, project: 3, artifact: 3, box: 3 }
 /** With a prefix there is one group, so it gets more room. */
 export const SCOPED_CAP = 20
 
 /** Where groups go when their best scores tie. */
-const GROUP_ORDER: GroupKey[] = ["task", "subtask", "pr", "project", "command", "setting", "schedule", "artifact", "box"]
+const GROUP_ORDER: GroupKey[] = ["task", "subtask", "pr", "project", "command", "setting", "artifact", "box"]
 
 const isCommand = (i: PaletteItem) => i.kind === "action" || i.kind === "page"
 /** A sub-task (it has a parent) goes in the Sub-tasks group, so its tree can't crowd the top-level tasks out of Tasks. */

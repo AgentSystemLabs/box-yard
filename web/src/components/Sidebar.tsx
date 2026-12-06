@@ -10,7 +10,7 @@
 // chats' headers do.
 import { Fragment, createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react"
 import { Link } from "wouter"
-import { AlarmClock, BarChart3, Check, ChevronDown, ChevronRight, FolderPlus, Inbox, Keyboard, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Pin, Plus, Settings as SettingsIcon } from "lucide-react"
+import { BarChart3, Check, ChevronDown, ChevronRight, FolderPlus, Inbox, Keyboard, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Pin, Plus, Settings as SettingsIcon } from "lucide-react"
 import type { Task } from "../../../shared/types"
 import { useCaptainState, useCoordinatorStatus, useProjects, useTasks } from "../lib/queries"
 import { inInbox, usePendingCloses } from "../lib/inbox"
@@ -703,19 +703,6 @@ export const Sidebar = memo(function Sidebar({ rail = false, drawer = false, onE
         <button type="button" onClick={() => setCreating(true)} title="New project" aria-label="New project" className={FOOTER_BUTTON}>
           <FolderPlus className="h-4 w-4 shrink-0" />
           <span className={FOOTER_CAPTION}>Project</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            navigateApp("/schedules")
-            if (drawer) closeSidebarDrawer()
-          }}
-          title="Schedules"
-          aria-label="Schedules"
-          className={FOOTER_BUTTON}
-        >
-          <AlarmClock className="h-4 w-4 shrink-0" />
-          <span className={FOOTER_CAPTION}>Schedules</span>
         </button>
         <button
           type="button"

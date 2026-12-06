@@ -1,7 +1,6 @@
-// How a schedule reads on its card: the cron in plain words with its time zone ("Every day at 2:00 AM Chicago"),
-// and when it runs next ("Tomorrow 2:00 AM · in 7h"). Times are read in the schedule's own zone, like its cron.
-import { describeCron, nextRun, parseCron } from "../../../shared/cron"
-import type { Schedule } from "../../../shared/types"
+// How a time reads in the app: a time hook's cron in plain words with its time zone ("Every day at 2:00 AM Chicago"),
+// when it runs next ("Tomorrow 2:00 AM · in 7h"), and a login limit's reset. Times are read in the given zone.
+import { describeCron, parseCron } from "../../../shared/cron"
 
 const formats = new Map<string, Intl.DateTimeFormat>()
 function format(locale: string | undefined, options: Intl.DateTimeFormatOptions) {
@@ -25,17 +24,11 @@ export function clockTime(hour: number, minute: number, locale?: string): string
   return plainSpaces(format(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, hour, minute)))
 }
 
-/** "Chicago time" for America/Chicago, plain "UTC" for UTC: the zone as it reads after "Cron 0 2 * * * in". */
-export function zoneTime(tz: string): string {
-  const label = zoneLabel(tz)
-  return label === "UTC" ? label : `${label} time`
-}
-
 /**
  * The cron in plain words with its zone: "Every day at 2:00 AM Chicago". The zone only shows when the words name a
  * time of day ("Every 15 minutes" is the same everywhere). A shape describeCron can't read stays a cron, with its zone.
  */
-export function scheduleWhen(cron: string, tz: string, locale?: string): string {
+export function cronWhen(cron: string, tz: string, locale?: string): string {
   let source: string
   try {
     source = parseCron(cron).source
@@ -53,11 +46,6 @@ export function scheduleWhen(cron: string, tz: string, locale?: string): string 
   if (words === source) return `${source} (${zoneLabel(tz)} time)`
   // "Every 6 hours at :00" is just "Every 6 hours".
   return words.replace(/^(Every \d+ hours) at :00$/, "$1")
-}
-
-/** Whether scheduleWhen's words name the zone, so a line right below them needn't say it again. */
-export function whenNamesZone(cron: string, tz: string, locale?: string): boolean {
-  return scheduleWhen(cron, tz, locale).includes(zoneLabel(tz))
 }
 
 /** Days since the epoch of `ts`'s calendar date in `tz`, so two times can be compared by day. */
@@ -78,7 +66,7 @@ export function runDayTime(ts: number, tz: string, now: number, locale?: string)
   return `${format(locale, { timeZone: tz, month: "short", day: "numeric" }).format(ts)}, ${time}`
 }
 
-/** "in 7h": how long until `ts`, as short as the card's other times. */
+/** "in 7h": how long until `ts`, as short as the other times beside it. */
 export function untilText(ts: number, now: number): string {
   const s = Math.round((ts - now) / 1000)
   if (s < 60) return s < 0 ? "due now" : "in under a minute"
@@ -93,20 +81,6 @@ export function untilText(ts: number, now: number): string {
 export function sameClock(ts: number, tz: string, readerTz = Intl.DateTimeFormat().resolvedOptions().timeZone): boolean {
   const options: Intl.DateTimeFormatOptions = { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }
   return format("en-US", { ...options, timeZone: tz }).format(ts) === format("en-US", { ...options, timeZone: readerTz }).format(ts)
-}
-
-/**
- * When an enabled schedule runs next: the server's plan, or (just created or resumed, before the server answers)
- * the cron's own next time. Null when paused, or when no date ever matches (Feb 30).
- */
-export function plannedRun(s: Pick<Schedule, "enabled" | "nextRunAt" | "cron" | "timezone">, now: number): number | null {
-  if (!s.enabled) return null
-  if (s.nextRunAt !== null) return s.nextRunAt
-  try {
-    return nextRun(s.cron, now, s.timezone)
-  } catch {
-    return null
-  }
 }
 
 /**

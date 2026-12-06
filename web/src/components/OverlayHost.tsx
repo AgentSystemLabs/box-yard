@@ -1,5 +1,5 @@
 // The same responsive/resizable slot as questions, with the URL's panels beside the chat (lib/panelStack.ts): tasks,
-// Captains and schedules alike, left to right. Beside the chat each panel keeps its own width (lib/panelWidths.ts) and
+// Captains alike, left to right. Beside the chat each panel keeps its own width (lib/panelWidths.ts) and
 // every border drags: the chat's, and each open panel's left edge. Panels that don't fit scroll sideways. As a sheet
 // over the chat (a phone, a narrow window) only the last shows, and its Back closes it.
 // On a desktop what shows is the item opened and the pins (lib/columns.ts): each column (the chat, each panel) can
@@ -13,19 +13,14 @@ import { closePanel, isPinned, useColumnLayout, type Fold } from "../lib/columns
 import { ResizeHandle, useElementWidth, useResizable } from "../lib/resize"
 import { PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, STRIP_WIDTH, THREAD_CHAT_ROOM, moveChatEdge, panelLimit, panelWidthCss } from "../lib/layout"
 import { panelExtra, panelWidth, setChatEdge, setPanelWidth, useChatRoom, usePanelTotal, usePanelWidths } from "../lib/panelWidths"
-import { useProjects, useSchedules, useTasks, QUIET } from "../lib/queries"
+import { useProjects, useTasks, QUIET } from "../lib/queries"
 import { Modal } from "./Modal"
 import { LevelStrip, SubtaskBar } from "./Rails"
 import { PanelControls } from "./ColumnControls"
 import { TaskSession } from "./TaskSession"
 import { CaptainTab } from "./CaptainTab"
-import { lazyPart } from "./LazyPart"
 import { Button, cx } from "./ui"
 import { Loading } from "./Loading"
-
-// Schedules are a chunk of their own, out of the first load.
-const SchedulesView = lazyPart(() => import("./Schedules").then((m) => m.SchedulesView), { Loading: () => <Loading label="Loading schedules" /> })
-const ScheduleCard = lazyPart(() => import("./Schedules").then((m) => m.ScheduleCard), { Loading: () => <Loading label="Loading the schedule" /> })
 
 // The chat's on screen: the centre keeps the chats left last hidden beside it, composers and all (lib/keptChats.ts).
 const sourceComposer = () => [...document.querySelectorAll<HTMLTextAreaElement>('[data-testid="chat-footer"] textarea')].find((t) => t.checkVisibility?.() ?? true) ?? null
@@ -55,7 +50,6 @@ export const FOCUS_MAX = "max-w-[56rem]"
  */
 export function OverlayHost({ view, rails = false }: { view: Overlay; rails?: boolean }) {
   const projects = useProjects()
-  const schedules = useSchedules()
   const tasks = useTasks(QUIET)
   const layout = useColumnLayout()
   const refs = layout.refs.length ? layout.refs : [view.kind === "session" ? view.id : `${view.kind}.${view.id}`]
@@ -68,33 +62,26 @@ export function OverlayHost({ view, rails = false }: { view: Overlay; rails?: bo
     if (kind === "session") {
       return { ref, label: titleOf(id) ?? "Task conversation", body: FILL, content: <TaskSession key={ref} id={id} onClose={close} backLabel={behind ? `Back to ${behind}` : undefined} scrollKey={`panel:session:${id}`} /> }
     }
-    const project = kind === "captain" ? projects.data?.find((p) => p.id === id) : undefined
-    const schedule = kind === "schedule" ? schedules.data?.find((s) => s.id === id) : undefined
+    const project = projects.data?.find((p) => p.id === id)
     const label = labelOf(ref)
     const key = `${kind}:${id}`
     return {
       ref,
       label,
       // A Captain's chat draws the panel's header itself, as a task does (CaptainTab.tsx PanelCaptainHeader).
-      title: kind === "captain" && project ? undefined : label,
-      body: kind === "schedule" ? undefined : FILL,
-      content:
-        kind === "captain" ? project ? <CaptainTab key={key} project={project} scrollKey={`panel:${key}`} onClose={close} backLabel={behind ? `Back to ${behind}` : undefined} /> : <div className="p-4">
-            {projects.isLoading ? <Loading kind="chat" label="Loading the project" /> : projects.isError ? <div role="alert">Couldn't load this project. <Button onClick={() => void projects.refetch()}>Retry</Button></div> : <p>Project not found.</p>}
-          </div>
-          : id === "all" ? <SchedulesView /> : schedule ? <ScheduleCard key={key} schedule={schedule} expanded />
-            : schedules.isLoading ? <Loading label="Loading the schedule" /> : schedules.isError ? <div role="alert">Couldn't load this schedule. <Button onClick={() => void schedules.refetch()}>Retry</Button></div> : <p>Schedule not found. It may have been deleted.</p>,
+      title: project ? undefined : label,
+      body: FILL,
+      content: project ? <CaptainTab key={key} project={project} scrollKey={`panel:${key}`} onClose={close} backLabel={behind ? `Back to ${behind}` : undefined} /> : <div className="p-4">
+          {projects.isLoading ? <Loading kind="chat" label="Loading the project" /> : projects.isError ? <div role="alert">Couldn't load this project. <Button onClick={() => void projects.refetch()}>Retry</Button></div> : <p>Project not found.</p>}
+        </div>,
     }
   }
-  /** A panel's name: its task's title, "<project> Captain", or its schedule's. */
+  /** A panel's name: its task's title, or "<project> Captain". */
   function labelOf(ref: string): string {
     const { kind, id } = viewOf(ref)
     if (kind === "session") return titleOf(id) ?? "Task conversation"
-    if (kind === "captain") {
-      const name = projects.data?.find((p) => p.id === id)?.name
-      return name ? `${name} Captain` : "Project Captain"
-    }
-    return id === "all" ? "Schedules" : schedules.data?.find((s) => s.id === id)?.name ?? "Schedule"
+    const name = projects.data?.find((p) => p.id === id)?.name
+    return name ? `${name} Captain` : "Project Captain"
   }
   const panels = refs.map(panelFor)
   // A panel that opens scrolls into view: the one added, wherever the pins put it.

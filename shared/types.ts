@@ -251,8 +251,6 @@ export interface Task {
   /** Changes whenever the queued messages do (added, edited, cancelled, being delivered); "" when none. */
   queueRev?: string
   lastArchivedAt: number | null
-  /** Set when a schedule started this task. */
-  scheduleId: string | null
   /** Who started it (TaskRow.source): cody, orchestrator, captain:<project>, hook:<id>, agent:<task>, system. */
   startedBy?: string | null
   /** "noop" when the agent reported a run that found nothing to do and the server accepted it (shared/quiet.ts). */
@@ -362,61 +360,6 @@ export interface MergeRequest {
   deliveredAt: number | null
   /** Who asked, when it wasn't the owner's Merge button: a hook, as `hook "On PR ready → merge"`. */
   requestedBy?: string | null
-}
-
-/** What to do when runs were missed (the server was down or its box was paused). */
-export type CatchUp = "once" | "skip"
-
-/** Where a schedule's runs go: a fresh task in a project, or a message to the orchestrator chat. */
-export type ScheduleTarget = "project" | "orchestrator"
-
-export type ScheduleRunStatus = "queued" | "running" | "done" | "failed"
-
-/** One run of an orchestrator schedule. (Project schedule runs are ordinary tasks.) */
-export interface ScheduleRun {
-  id: string
-  scheduleId: string
-  status: ScheduleRunStatus
-  reason: "scheduled" | "manual" | "catch-up"
-  /** The text injected into the chat, e.g. "[Scheduled: Morning digest] ...". */
-  prompt: string
-  dueAt: number
-  /** The chat message this run injected, once delivered. */
-  chatMessageId: string | null
-  error: string | null
-  createdAt: number
-  startedAt: number | null
-  finishedAt: number | null
-}
-
-export interface Schedule {
-  id: string
-  target: ScheduleTarget
-  /** Null for orchestrator schedules. */
-  projectId: string | null
-  /** Project runs use this runner; null follows the project. "local" is this computer. */
-  runsOn: Runner | null
-  name: string
-  /** 5-field cron expression or a macro like @daily. */
-  cron: string
-  /** IANA time zone the cron is read in, e.g. America/New_York. */
-  timezone: string
-  /** What the agent is asked to do on every run. */
-  prompt: string
-  enabled: boolean
-  catchUp: CatchUp
-  /** Start a run even when the previous run is still going. */
-  allowOverlap: boolean
-  nextRunAt: number | null
-  lastRunAt: number | null
-  lastTaskId: string | null
-  /** Why the last due run did not start a task, if it didn't. */
-  lastSkipReason: string | null
-  runCount: number
-  /** QStash schedule id when QStash triggers this schedule. */
-  qstashId: string | null
-  createdAt: number
-  updatedAt: number
 }
 
 /** A file Cody attached to a message. `path` is the file on the server's disk (chat messages only). */
@@ -569,10 +512,9 @@ export interface SideThreadMessage {
 }
 
 /**
- * Who sent a Captain a message: Cody from the Captain tab, the Coordinator (send_to_captain/ask_captain), a schedule,
- * a hook, or an agent in the project (message_captain; meta has taskId, taskTitle and waitSeconds).
+ * Who sent a Captain a message: Cody from the Captain tab, the Coordinator (send_to_captain/ask_captain), a hook, or an agent in the project (message_captain; meta has taskId, taskTitle and waitSeconds).
  */
-export type CaptainSource = "cody" | "coordinator" | "schedule" | "hook" | "agent"
+export type CaptainSource = "cody" | "coordinator" | "hook" | "agent"
 
 /** The Captain-tool fields the Coordinator chat keeps on a send_to_captain/ask_captain/wait_for_captain tool line (meta.captain). */
 export interface CaptainToolResult {
@@ -718,8 +660,6 @@ export interface Health {
   problems: string[]
   pool: { maxBoxes: number; slotsPerBox: number; maxAgents: number; maxResidentPerBox: number; boxIdleDeleteMinutes: number }
   orchestratorBusy: boolean
-  /** How schedules are triggered: the server's own timer, or QStash plus the timer. */
-  scheduler: "local" | "qstash"
   /** The build this server runs: its git commit (null when it isn't a checkout) and when the process started. */
   build: { commit: string | null; commitDate: string | null; startedAt: number }
 }
@@ -784,9 +724,6 @@ export type UiEvent =
   | { type: "project.snapshot"; job: SnapshotJob }
   /** A new box history row (server/boxHistory.ts). */
   | { type: "box.event"; event: BoxEvent }
-  | { type: "schedule"; schedule: Schedule }
-  | { type: "schedule.run"; run: ScheduleRun }
-  | { type: "schedule.deleted"; scheduleId: string }
   | { type: "notification"; notification: AppNotification }
   | { type: "notifications.read"; ids: string[]; readAt: number }
   | { type: "hook"; hook: Hook }
@@ -1273,15 +1210,15 @@ export interface UsageReport {
   period?: UsagePeriodReport
 }
 
-/** Where spend goes. Agents are task turns that no schedule started; schedule runs are the rest. */
-export type UsageCategory = "coordinator" | "captains" | "agents" | "schedules" | "boxes"
-export const USAGE_CATEGORIES: UsageCategory[] = ["coordinator", "captains", "agents", "schedules", "boxes"]
+/** Where spend goes: the Coordinator, the Captains, task agents and boxes. */
+export type UsageCategory = "coordinator" | "captains" | "agents" | "boxes"
+export const USAGE_CATEGORIES: UsageCategory[] = ["coordinator", "captains", "agents", "boxes"]
 
 /** One line of a breakdown table. Every breakdown's rows sum to the period total. */
 export interface UsageBreakdownRow {
   key: string
   label: string
-  /** Second line, e.g. a task's project or a schedule's run count. */
+  /** Second line, e.g. a task's project or the agents' task count. */
   detail?: string | null
   href?: string | null
   /** Set on rows that aren't the breakdown's own kind (Boxes in "By model", the Coordinator in "By project"). */
@@ -1291,7 +1228,7 @@ export interface UsageBreakdownRow {
   turns: number
   tokens: number
   costUsd: number
-  /** Schedule runs: tasks the schedule started in the period. */
+  /** Agents: tasks that ran in the period. */
   runs?: number
   children?: UsageBreakdownRow[]
 }

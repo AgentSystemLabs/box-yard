@@ -16,7 +16,7 @@ Two settings under Settings › Captains, both on by default:
 - **When it exists.** The owner is "active" with a Captain from their message to it, from opening or typing in its
   chat box (`POST /api/projects/:id/captain/warm`, at most once a minute, `web/src/lib/captainWarm.ts`), and at the
   end of a turn they started. While they were active within the idle time, the Captain's turns run in its warm
-  process. That includes turns woken by its tasks, agents or schedules, but those don't extend the idle time. Opening
+  process. That includes turns woken by its tasks, agents or hooks, but those don't extend the idle time. Opening
   the chat box starts one ahead of the first message.
 - **What it stands in for.** `warmKey` hashes the binary, the flags (without `--resume`/`--session-id`), the whole
   env, the folder and the MCP config's content. A turn whose launch hashes differently drops it and starts a new one.

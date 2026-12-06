@@ -30,7 +30,7 @@ import { FilesChip } from "./TaskFiles"
 import { MergePrMenuItem } from "./MergePr"
 import { PrDetailsSection, PrStatusChip } from "./PrStatus"
 import { pushStateLine } from "../lib/pushState"
-import type { Artifact, PreviewLink, Project, Schedule, Task } from "../../../shared/types"
+import type { Artifact, PreviewLink, Project, Task } from "../../../shared/types"
 import { RUNNER_LABEL } from "../../../shared/runner"
 import { gpuPickLabel } from "../../../shared/gpuCatalog"
 import { AGENT_CLI_LABEL } from "../../../shared/agentCli"
@@ -71,7 +71,6 @@ import { usePreviewCheck } from "../lib/previewCheck"
 export function TaskHeader({
   task,
   project,
-  schedule,
   files,
   onBack,
   backLabel,
@@ -82,7 +81,6 @@ export function TaskHeader({
 }: {
   task: Task
   project: Project | undefined
-  schedule: Schedule | null | undefined
   files: Artifact[]
   /** In the popup: a back button at the top left returns to the chat (or out of a level inside the panel). */
   onBack?: () => void
@@ -116,7 +114,7 @@ export function TaskHeader({
       {task.previews.map((p) => <PreviewChip key={p.port} preview={p} port={task.previews.length > 1} />)}
     </div>
   )
-  const menu = <TaskMenu task={task} project={project} schedule={schedule} open={details} setOpen={setDetails} />
+  const menu = <TaskMenu task={task} project={project} open={details} setOpen={setDetails} />
   if (phone && onBack)
     return (
       <header data-testid="task-header" className={cx(HEAD_CONTAINER, "sticky top-0 z-20 shrink-0 border-b border-zinc-800/70 bg-zinc-950/95 backdrop-blur")}>
@@ -458,13 +456,11 @@ const dangerItem = cx(menuItemBase, "text-red-300 hover:bg-red-500/10 hover:text
 function TaskMenu({
   task,
   project,
-  schedule,
   open,
   setOpen,
 }: {
   task: Task
   project: Project | undefined
-  schedule: Schedule | null | undefined
   open: boolean
   setOpen: (open: boolean) => void
 }) {
@@ -662,13 +658,6 @@ function TaskMenu({
                   <TimeAgo ts={task.createdAt} />
                 </span>
               </Detail>
-              {task.scheduleId && (
-                <Detail label="Schedule">
-                  <span className="min-w-0 wrap-anywhere text-zinc-300">
-                    {schedule ? schedule.name : "a deleted schedule"}
-                  </span>
-                </Detail>
-              )}
             </DetailGroup>
             <div className="min-w-0 space-y-5">
               <DetailGroup title="Agent">

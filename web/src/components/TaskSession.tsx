@@ -7,7 +7,7 @@
 // agent never sees them.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { useArtifacts, useProjects, useSchedules, useSendTaskMessage, useTask } from "../lib/queries"
+import { useArtifacts, useProjects, useSendTaskMessage, useTask } from "../lib/queries"
 import { taskContext, type SelectionTaskSource } from "../lib/selectionTask"
 import type { SelectionAsk } from "./SelectionToTask"
 import { ThreadChip, ThreadView } from "./SideThread"
@@ -50,7 +50,6 @@ export function TaskSession({ id, onClose, backLabel, scrollKey }: { id: string;
   const query = useTask(id)
   const projects = useProjects()
   const artifacts = useArtifacts()
-  const schedules = useSchedules()
   const files = useMemo(() => (artifacts.data ?? []).filter((a) => a.taskId === id), [artifacts.data, id])
   const task = query.data
   const project = projects.data?.find((p) => p.id === task?.projectId)
@@ -82,7 +81,6 @@ export function TaskSession({ id, onClose, backLabel, scrollKey }: { id: string;
   const leave = useCallback(() => projectId && leaveThread(qc, open?.chat ?? projectId, slot), [qc, open?.chat, projectId, slot])
   // A level inside the panel: Esc goes back to the thread it was asked in, then closes it, before the panel.
   useModalStep(Boolean(shown), leave, "Back to the task")
-  const schedule = schedules.data?.find((s) => s.id === task?.scheduleId)
   const threads = useTaskThreads(projectId ?? null, id)
   const threadsTarget = useMemo<TaskThreadsTarget | undefined>(
     () => (projectId ? {
@@ -135,7 +133,7 @@ export function TaskSession({ id, onClose, backLabel, scrollKey }: { id: string;
         <InRepo taskId={id}>
           <div ref={setRoot} className="@container/taskp relative flex min-h-0 flex-1">
           <div ref={panel} inert={covered || undefined} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-            <TaskHeader task={task} project={project} schedule={schedule} files={files} onBack={onClose} backLabel={backLabel} backClassName={inPanel ? BACK_ON_SHEET : undefined} controls={controls} tree />
+            <TaskHeader task={task} project={project} files={files} onBack={onClose} backLabel={backLabel} backClassName={inPanel ? BACK_ON_SHEET : undefined} controls={controls} tree />
             <TaskStatusAnnouncer task={task} />
             {/* pb-0.5: the column clips from sm, and the button's focus ring stays inside it. */}
             {task.status === "queued" && task.waitReason && <div role="status" className={cx(CHAT_COLUMN, "flex shrink-0 flex-wrap items-center gap-2 pt-2 pb-0.5 text-sm text-amber-200")}><WaitReason task={task} /><WaitFixButton task={task} /></div>}
