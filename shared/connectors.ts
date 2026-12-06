@@ -48,7 +48,7 @@ export interface ConnectorSecretView {
   name: string
   /** sha256, first 12 hex. */
   fingerprint: string
-  /** False when this server's secret key can't open it: it needs saving (or signing in) again. */
+  /** False when this server's secret key can't open it: it needs saving again. */
   readable: boolean
   savedAt: number
 }
