@@ -98,7 +98,7 @@ export interface McpDeps {
   threads?: { callerForToken(token: string): McpCaller | null }
   /** This computer's memory, swap and load (machine_stats). Without it, the tool isn't offered. */
   machine?: MachineStats
-  /** Settings › Connectors (docs/connectors.md). Without it, list_connectors isn't offered. */
+  /** Settings › MCP servers (docs/connectors.md). Without it, list_connectors isn't offered. */
   connectors?: Connectors
   /** Opens files and links on this computer for Cody (open_on_computer). Without it, the tool isn't offered. */
   opener?: ComputerOpener
@@ -911,6 +911,9 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
       safe(async (a: { name: string; description?: string; repo?: string; base_branch?: string; env?: Record<string, string>; agent?: AgentCli } & BoxSettingsArgs) => {
         if (store.findProject(a.name)) return fail(`A project named "${a.name}" already exists.`)
         const box = boxSettingsPatch(a)
+        const runner = deps.defaultRunner?.() ?? null
+        const unadded = tasks.pluginProblem?.(a.agent ?? null, runner, box.gpuProvider ?? deps.defaultGpuProvider?.())
+        if (unadded) return fail(unadded)
         const p = store.createProject({ name: a.name, description: a.description, repo: a.repo, baseBranch: a.base_branch, env: a.env, runner: deps.defaultRunner?.(), agentCli: a.agent ?? null, ...box, gpuProvider: box.gpuProvider ?? deps.defaultGpuProvider?.() ?? undefined })
         hub.broadcast({ type: "project", project: p })
         return ok(await projectView(p))
@@ -997,6 +1000,10 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
         if (!a.project && !scopeId) return fail("Name the project to update.")
         const id = a.project ? project(a.project).id : ownProject().id
         const box = boxSettingsPatch(a)
+        if (a.agent || box.gpuProvider) {
+          const unadded = tasks.pluginProblem?.(a.agent ?? null, box.gpuProvider ? "gpu" : null, box.gpuProvider)
+          if (unadded) return fail(unadded)
+        }
         if (a.machine_label !== undefined && !scopeId) {
           const current = store.getProject(id)!
           if (current.runner !== "ssh") return fail(`${current.name} doesn't run on SSH machines (its Runs on is ${current.runner ?? "box"}). ${owner("Cody")} picks Runs on in the project's settings; for one task, pass runs_on "label:<label>" to create_task.`)
@@ -2533,7 +2540,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
   }
 
   // ---------------------------------------------------------------- connectors (docs/connectors.md)
-  // External MCP servers some sessions get. Read-only here: only Settings adds, signs in, scopes or removes one, so no
+  // External MCP servers some sessions get (Settings › MCP servers). Read-only here: only Settings adds, scopes or removes one, so no
   // model can widen a connector's reach. The view has no value in it (a remote server shows its host only: some put a
   // key in the path), and the whole result is also run through the connectors' own secret values.
   const connectorStore = deps.connectors
@@ -2557,7 +2564,6 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
         enabled: c.enabled,
         status: c.status,
         ...(c.statusDetail ? { detail: c.statusDetail } : {}),
-        ...(c.oauth ? { signedIn: c.oauth.signedInAt !== null && c.status !== "needs_auth", renewsItself: c.oauth.refreshable, signInHost: c.oauth.signInHost } : {}),
         secrets: c.secrets.map((x) => ({ name: x.name, fingerprint: x.fingerprint, ...(x.readable ? {} : { unreadable: true }) })),
         lastTest: c.lastTest && { at: new Date(c.lastTest.at).toISOString(), ok: c.lastTest.ok, tools: c.lastTest.tools.slice(0, 60).map((t) => t.name), ...(c.lastTest.error ? { error: c.lastTest.error } : {}) },
         ...(scopeId
@@ -2569,9 +2575,9 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
       "list_connectors",
       {
         description:
-          "External MCP connectors Cody set up in Settings › Connectors (Gmail, Notion, Linear, …): each one's name (its tools are mcp__<name>__*), server host or command, how it signs in, status (connected; needs_auth: Cody signs in again in Settings › Connectors; error, with the detail; untested), its last test's tools, and " +
+          "External MCP servers (connectors) Cody set up in Settings › MCP servers (Notion, Linear, Gmail, …): each one's name (its tools are mcp__<name>__*), server host or command, how it signs in, status (connected; needs_auth: Cody saves a new token in Settings › MCP servers; error, with the detail; untested), its last test's tools, and " +
           (scopeId ? "whether you and your project's agents get it (yours). Only connectors that reach your project are listed. " : "who gets it. ") +
-          "Never a token or key: secrets show as fingerprints. You can't add, change or sign in a connector: tell Cody what to do in Settings › Connectors.",
+          "Never a token or key: secrets show as fingerprints. You can't add or change one: tell Cody what to do in Settings › MCP servers.",
         inputSchema: {},
       },
       safe(async () => {

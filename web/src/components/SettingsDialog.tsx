@@ -1,8 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react"
 import { flushSync } from "react-dom"
-import { ArrowLeft, Palette, BarChart3, Bell, Bot, Boxes, BriefcaseBusiness, Check, CircleAlert, Cloud, Container, Laptop, Cpu, DollarSign, Fingerprint, FolderGit2, Info, KeyRound, Network, Plug, Server, Search, SlidersHorizontal, X, Volume2, Webhook, type LucideIcon } from "lucide-react"
-import { useAgentSettings, useHealth, useModels, useResetSettings, useSaveSettings, useSettings } from "../lib/queries"
+import { ArrowLeft, Palette, BarChart3, Bell, Bot, Boxes, BriefcaseBusiness, Check, CircleAlert, Cloud, Container, Laptop, Cpu, DollarSign, Fingerprint, FolderGit2, Info, KeyRound, Network, Plug, Puzzle, Server, Search, SlidersHorizontal, X, Volume2, Webhook, type LucideIcon } from "lucide-react"
+import { useAgentSettings, useHealth, useModels, usePlugins, useResetSettings, useSaveSettings, useSettings } from "../lib/queries"
+import { PluginsPanel } from "./Plugins"
+import { has } from "../../../shared/plugins"
 import {
+  sectionAdded,
   SETTINGS_SECTIONS,
   SETTINGS_TOP_SECTIONS,
   SETTINGS_GROUPS,
@@ -78,7 +81,7 @@ import {
 } from "../../../shared/types"
 
 
-const SECTION_ICON: Record<SettingsSection, LucideIcon> = { orchestrator: Network, captains: BriefcaseBusiness, shared: SlidersHorizontal, projects: FolderGit2, agents: Bot, runners: Server, local: Laptop, upstash: Cloud, credentials: KeyRound, identities: Fingerprint, connectors: Plug, runpod: Cpu, vast: Cpu, daytona: Cpu, docker: Container, machines: Server, hooks: Webhook, limits: Boxes, costs: DollarSign, notifications: Bell, voice: Volume2, appearance: Palette, about: Info }
+const SECTION_ICON: Record<SettingsSection, LucideIcon> = { plugins: Puzzle, orchestrator: Network, captains: BriefcaseBusiness, shared: SlidersHorizontal, projects: FolderGit2, agents: Bot, runners: Server, local: Laptop, upstash: Cloud, credentials: KeyRound, identities: Fingerprint, connectors: Plug, runpod: Cpu, vast: Cpu, daytona: Cpu, docker: Container, machines: Server, hooks: Webhook, limits: Boxes, costs: DollarSign, notifications: Bell, voice: Volume2, appearance: Palette, about: Info }
 const TOP_TABS: SettingsTab<SettingsSection>[] = SETTINGS_TOP_SECTIONS.map((s) => ({ key: s.key, label: s.label, group: settingsGroup(s.key), icon: SECTION_ICON[s.key] }))
 /** Categories with nothing to save: a list, or facts. With no change pending anywhere, their footer is just Close. */
 const NO_DRAFT_SECTIONS: SettingsSection[] = ["about"]
@@ -212,9 +215,11 @@ function WarmIdlePicker({ id, value, onChange, disabled, field }: { id: string; 
 
 /** One of `clis` (shared/agentCli.ts): every harness for task agents, Claude Code or Codex for the Coordinator and Captains. */
 function AgentCliSelect<C extends AgentCli>({ id, value, onChange, testId, clis }: { id: string; value: C; onChange: (v: C) => void; testId: string; clis: readonly C[] }) {
+  // Only the harnesses the owner added (Settings › Plugins), plus the saved one.
+  const plugins = usePlugins()
   return (
     <Select id={id} className="w-full" value={value} onChange={(e) => onChange(e.target.value as C)} data-testid={testId}>
-      {clis.map((c) => (
+      {clis.filter((c) => has(plugins, c) || c === value).map((c) => (
         <option key={c} value={c}>
           {AGENT_CLI_LABEL[c]}
         </option>
@@ -235,6 +240,7 @@ export function SettingsDialog({
   onClose: () => void
 }) {
   const info = useAgentSettings()
+  const plugins = usePlugins()
   const save = useSaveSettings()
   const reset = useResetSettings()
   const resetFields = useResetSettings()
@@ -656,9 +662,11 @@ export function SettingsDialog({
           {SETTINGS_GROUPS.map((group) => (
             <div key={group.label}>
               <h3 hidden={!searching || ![...searchCategories].some((key) => settingsGroup(key) === group.label)} className="mb-2 border-b border-zinc-800 pb-2 text-xs font-medium text-zinc-400"><SearchHighlight text={group.label} /></h3>
-          {group.sections.flatMap((root) => SETTINGS_SECTIONS.filter((sec) => settingsRoot(sec.key) === root && visited.includes(sec.key))).map(({ key: category }) => (
+          {group.sections.flatMap((root) => SETTINGS_SECTIONS.filter((sec) => settingsRoot(sec.key) === root && visited.includes(sec.key) && sectionAdded(sec.key, plugins))).map(({ key: category }) => (
             <div key={category} hidden={!searching && category !== section} data-settings-section={category}>
-              {category === "notifications" ? (
+              {category === "plugins" ? (
+                <PluginsPanel fid={fid} />
+              ) : category === "notifications" ? (
                 <NotificationsPanel fid={fid} />
               ) : category === "voice" ? (
                 <VoicePanel fid={fid} />
@@ -843,7 +851,7 @@ export function SettingsDialog({
                     id={fid("cwarm")}
                     label="Warm Claude process"
                     help="Keeps a claude process running for each Captain you're chatting with, so its turns skip Claude Code's start-up (about 0.6 s a turn, twice when a task's update wakes it). It starts when you open or type in a Captain's chat, or send it a message."
-                    more="One process per Captain you've chatted with within the idle time below, never one per task: about 150–230 MB each while it waits. It restarts by itself when the Captain's model, effort, login, env vars or connectors change, and stops with the server. Claude Code Captains only."
+                    more="One process per Captain you've chatted with within the idle time below, never one per task: about 150–230 MB each while it waits. It restarts by itself when the Captain's model, effort, login, env vars or MCP servers change, and stops with the server. Claude Code Captains only."
                     {...row("captainWarmProcess")}
                   >
                     <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
@@ -1874,7 +1882,7 @@ function AboutPanel({ onReset, resetting }: { onReset: () => void; resetting: bo
       <p className="mt-6 text-xs text-zinc-500">Time zone, upload size, provider and data directory come from env vars on the server (see the README).</p>
       {/* Not a draft: it happens at once, after its own confirmation. */}
       <div className="mt-6 border-t border-zinc-900 pt-4">
-        <Row label="Reset all settings" help="Forgets every value marked “saved here”, so env vars and defaults apply again. Credentials, identities, connectors, hooks and projects stay as they are.">
+        <Row label="Reset all settings" help="Forgets every value marked “saved here”, so env vars and defaults apply again. Credentials, identities, MCP servers, hooks and projects stay as they are.">
           <Button type="button" variant="danger" loading={resetting} onClick={onReset} data-testid="reset-settings">
             Reset all settings…
           </Button>

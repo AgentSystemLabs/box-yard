@@ -805,6 +805,8 @@ export class TaskManager {
    * `key` says whether the task's turns would have a key for `cli` (turnCredentials, codexCredentials); undefined: the global one.
    */
   runnerProblem: ((runner: Runner, key?: boolean, cli?: AgentCli, gpuCloud?: GpuProvider) => Promise<string | null>) | null = null
+  /** Why `cli` on `runner` (its GPU cloud) isn't allowed because the owner hasn't added it (server/plugins.ts), or null. */
+  pluginProblem: ((cli: AgentCli | null, runner: Runner | null, gpuCloud?: GpuProvider | null) => string | null) | null = null
   /** Agents waiting mid-turn for their Captain's reply, by task. */
   private captainWaits = new Map<string, CaptainWait[]>()
   /** RunPod GPU pods, or null when this install has no GPU runner. */
@@ -1262,12 +1264,19 @@ export class TaskManager {
     taskEnv: Record<string, string> = {},
     agent?: { agentCli?: AgentCli | null; model?: string | null; machineLabel?: string | null; gpu?: GpuPick | null },
   ): Promise<void> {
-    if (!runner || !this.runnerProblem) return
-    // A GPU no cloud by that name has is a typo, not a wait.
-    if (runner === "gpu" && agent?.gpu) this.gpuPickOf(agent.gpu)
     const project = projectId ? this.store.getProject(projectId) : null
     // The CLI the task runs on decides which key counts: a Codex task needs a Codex login, a Cursor one a Cursor key.
     const cli = project ? this.agentCliFor(agent ?? {}, project) : (agent?.agentCli ?? this.settings.get().agentCli)
+    // A harness or runner the owner hasn't added (Settings › Plugins) is refused wherever the task would run.
+    if (this.pluginProblem) {
+      const where = runner ?? project?.runner ?? null
+      const cloud = where !== "gpu" ? undefined : (agent?.gpu?.provider ?? (project ? this.gpuCloudOf(project.id) : undefined))
+      const problem = this.pluginProblem(cli, where, cloud)
+      if (problem) throw new BadRequestError(`Can't run it: ${problem}.`)
+    }
+    if (!runner || !this.runnerProblem) return
+    // A GPU no cloud by that name has is a typo, not a wait.
+    if (runner === "gpu" && agent?.gpu) this.gpuPickOf(agent.gpu)
     const key = !project
       ? undefined
       : cli === "codex"
@@ -6434,7 +6443,7 @@ export class TaskManager {
       const author = await perfSpan(taskId, "launch.author", () => this.turnAuthor(row, project, boxId, dir))
       // The login it runs on, round robin over Settings › Credentials' and the added ones (docs/logins.md).
       const login = this.pickTurnLogin(row, project.id, boxId, !firstTurn && !recapped && !handoff)
-      // The connectors its scope reaches here (docs/connectors.md › Sessions), OAuth tokens refreshed to last 45 minutes.
+      // The connectors its scope reaches here (docs/connectors.md › Sessions), with their secrets.
       const connectors = await perfSpan(taskId, "launch.connectors", () => this.turnConnectors(row, project.id, boxId))
       const taskJson = this.taskJson(row, project, boxId, signing, author, login, connectors)
       if (taskJson.agent === "codex") await this.codexModels.get()
@@ -6981,7 +6990,7 @@ export class TaskManager {
     if (!this.connectors || taskAgentCli(row) !== "claude") return NO_SESSION_CONNECTORS
     try {
       const connectors = await this.connectors.session({ kind: "agent", projectId, runner: boxRunner(boxId) })
-      // Settings › Connectors shows why too; the task says it once, so a missing tool isn't a mystery.
+      // Settings › MCP servers shows why too; the task says it once, so a missing tool isn't a mystery.
       for (const s of connectors.skipped) this.noteOnce(row.id, `${row.id}:connector:${s.name}:${s.why}`, `Connector ${s.name} is left out of its turns: ${s.why}.`)
       return connectors
     } catch (err) {

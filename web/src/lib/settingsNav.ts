@@ -1,7 +1,8 @@
 // Pure helpers for the settings dialog: its categories, the `?settings=` deep link, and unsaved-change tracking.
 import type { Settings } from "../../../shared/types"
+import { has, type PluginState, type RunnerPlugin } from "../../../shared/plugins"
 
-export type SettingsSection = "orchestrator" | "captains" | "agents" | "shared" | "projects" | "runners" | "local" | "upstash" | "credentials" | "identities" | "connectors" | "runpod" | "vast" | "daytona" | "docker" | "machines" | "hooks" | "limits" | "costs" | "notifications" | "voice" | "appearance" | "about"
+export type SettingsSection = "plugins" | "orchestrator" | "captains" | "agents" | "shared" | "projects" | "runners" | "local" | "upstash" | "credentials" | "identities" | "connectors" | "runpod" | "vast" | "daytona" | "docker" | "machines" | "hooks" | "limits" | "costs" | "notifications" | "voice" | "appearance" | "about"
 
 export interface SectionInfo {
   key: SettingsSection
@@ -14,6 +15,12 @@ export interface SectionInfo {
 }
 
 export const SETTINGS_SECTIONS: SectionInfo[] = [
+  {
+    key: "plugins",
+    label: "Plugins",
+    description: "Which harnesses (Claude Code, Codex, Cursor, OpenCode) and box providers Box Yard shows. Nothing else appears.",
+    fields: [],
+  },
   {
     key: "orchestrator",
     label: "Coordinator",
@@ -78,8 +85,8 @@ export const SETTINGS_SECTIONS: SectionInfo[] = [
   },
   {
     key: "connectors",
-    label: "Connectors",
-    description: "Other MCP servers, like Gmail, Notion or Linear, and who gets them.",
+    label: "MCP servers",
+    description: "Other MCP servers, like Notion, Linear or Gmail, their secrets and who gets them.",
     fields: [],
   },
   {
@@ -183,7 +190,7 @@ export const SETTINGS_SECTIONS: SectionInfo[] = [
 
 /** One hierarchy drives navigation, provider groups and search breadcrumbs. Leaf IDs keep old deep links working. */
 export const SETTINGS_GROUPS: { label: string; sections: SettingsSection[] }[] = [
-  { label: "Roles", sections: ["orchestrator", "captains", "agents"] },
+  { label: "Roles", sections: ["plugins", "orchestrator", "captains", "agents"] },
   { label: "Everyday", sections: ["shared", "projects", "limits", "voice"] },
   { label: "Boxes & runners", sections: ["runners", "costs"] },
   { label: "Integrations", sections: ["credentials", "identities", "connectors", "hooks"] },
@@ -207,7 +214,7 @@ export const SETTINGS_PARAM = "settings"
 export const DEFAULT_SECTION: SettingsSection = "orchestrator"
 
 /** Other words for a section, in `?settings=` links and the command palette. */
-export const ALIASES: Record<string, SettingsSection> = { theme: "appearance", display: "appearance", runner: "runners", where: "runners", providers: "runners", identity: "identities", accounts: "identities", connector: "connectors", mcp: "connectors", oauth: "connectors", integrations: "connectors", gmail: "connectors", signing: "identities", keys: "credentials", credential: "credentials", setup: "credentials", tokens: "credentials", hook: "hooks", automations: "hooks", boxes: "limits", memory: "limits", ram: "limits", agent: "agents", workers: "agents", "box agents": "agents", captain: "captains", cost: "costs", usage: "costs", budget: "costs", spend: "costs", meter: "costs", speech: "voice", tts: "voice", gpu: "runners", gpus: "runners", default: "runners", vastai: "vast", "vast.ai": "vast", sandbox: "daytona", sandboxes: "daytona", container: "docker", containers: "docker" }
+export const ALIASES: Record<string, SettingsSection> = { theme: "appearance", display: "appearance", runner: "runners", where: "runners", providers: "runners", identity: "identities", accounts: "identities", connector: "connectors", mcp: "connectors", "mcp servers": "connectors", integrations: "connectors", gmail: "connectors", signing: "identities", keys: "credentials", credential: "credentials", setup: "credentials", tokens: "credentials", hook: "hooks", automations: "hooks", boxes: "limits", memory: "limits", ram: "limits", agent: "agents", workers: "agents", "box agents": "agents", captain: "captains", cost: "costs", usage: "costs", budget: "costs", spend: "costs", meter: "costs", speech: "voice", tts: "voice", gpu: "runners", gpus: "runners", default: "runners", vastai: "vast", "vast.ai": "vast", sandbox: "daytona", sandboxes: "daytona", container: "docker", containers: "docker" }
 
 /** The section a `?settings=` value points at; unknown or empty values fall back to the first one. */
 export function parseSection(value: string | null | undefined): SettingsSection {
@@ -314,4 +321,13 @@ export function savePatch(draft: Settings, current: Settings | null | undefined,
   const patch: Partial<Settings> = { ...draft }
   for (const k of SAVED_WHEN_EDITED) if (current && draft[k] === current[k] && !keep.includes(k)) delete patch[k]
   return patch
+}
+
+/** The Settings pages of one box provider (Settings › Box providers' cards): shown only once it's added. */
+export const SECTION_PLUGIN: Partial<Record<SettingsSection, RunnerPlugin>> = { local: "local", upstash: "upstash", docker: "docker", daytona: "daytona", machines: "ssh", runpod: "runpod", vast: "vast" }
+
+/** Whether a section is shown: a provider's own page only when it's added (while loading, none of them). */
+export const sectionAdded = (section: SettingsSection, plugins: PluginState | undefined) => {
+  const plugin = SECTION_PLUGIN[section]
+  return !plugin || has(plugins, plugin)
 }

@@ -13,11 +13,12 @@ import { withOwner } from "../../../shared/owner"
 import { BUILTIN_MODELS, type ClaudeModel, type ModelCatalog } from "../../../shared/models"
 import { DEFAULT_IDENTITY_ID, type Identity, type IdentityCheckResult, type IdentityDetection, type IdentityInput, type IdentitySigningInput, type IdentityClaudeKind } from "../../../shared/identities"
 import type { CaptainIconId } from "../../../shared/captainIcons"
-import type { Connector, ConnectorInput, ConnectorSignIn } from "../../../shared/connectors"
+import type { Connector, ConnectorInput } from "../../../shared/connectors"
 import type { TtsInfo } from "../../../shared/tts"
 import type { UpdateStatus } from "../../../shared/selfUpdate"
 import type { LimitsReport } from "../../../shared/loginLimits"
 import type { CredentialKey, CredentialTest, CredentialsPatch, RecentRepos, SetupStatus } from "../../../shared/setup"
+import type { PluginId, PluginState } from "../../../shared/plugins"
 import type { AgentLogin, AgentLoginInput, LoginHarness } from "../../../shared/agentLogins"
 import type { RunPodGpuOption, RunPodImageBuild, RunPodStatus } from "../../../shared/runpod"
 import type { VastGpuOption, VastStatus } from "../../../shared/vast"
@@ -128,7 +129,7 @@ export const keys = {
   /** A project's note suggestions from agents: "pending", or "all" for the resolved ones too. */
   /** A project's snapshot and its running or last snapshot job. */
   identities: ["identities"] as const,
-  /** External MCP connectors (Settings › Connectors); the "connectors" event keeps it live. */
+  /** External MCP servers (Settings › MCP servers); the "connectors" event keeps it live. */
   connectors: ["connectors"] as const,
   /** The box size auto-sizing picks for a project (shared/autoSize.ts). */
   projectAutoSize: (projectId: string) => ["project-auto-size", projectId] as const,
@@ -529,6 +530,21 @@ export function useSaveRunnerChoice() {
     },
   })
 }
+/** Which harnesses and box providers Box Yard shows and runs (shared/plugins.ts): the whole set. */
+export function useSavePlugins() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (enabled: PluginId[]) => api<SetupStatus>("/api/setup/plugins", { method: "PUT", body: { enabled } }),
+    onSuccess: (status) => {
+      qc.setQueryData(keys.setup, status)
+      // The Coordinator's, Captains' and tasks' harness may have moved to an added one.
+      void qc.invalidateQueries({ queryKey: keys.agentSettings })
+      void qc.invalidateQueries({ queryKey: keys.health })
+    },
+  })
+}
+/** The harnesses and box providers the owner added; undefined while loading. */
+export const usePlugins = (): PluginState | undefined => useSetup().data?.plugins
 /** Look at this computer's tools and logins again (Node, claude, gh, Chrome). */
 export function useCheckLocal() {
   const qc = useQueryClient()
@@ -923,29 +939,22 @@ export function useTestIdentity() {
   })
 }
 
-// ------------------------------------------------------------------ connectors (Settings › Connectors)
+// ------------------------------------------------------------------ connectors (Settings › MCP servers)
 
 /** Every connector, its secrets as fingerprints only. The "connectors" event keeps it live. */
 export const useConnectors = (o?: Quiet) => useQuery({ queryKey: keys.connectors, queryFn: () => api<Connector[]>("/api/connectors"), notifyOnChangeProps: o?.notifyOnChangeProps })
 
 const connectorPath = (id: string, rest = "") => `/api/connectors/${encodeURIComponent(id)}${rest}`
 
-/** The calls Settings › Connectors makes. Secrets go in; every answer has fingerprints only. */
+/** The calls Settings › MCP servers makes. Secrets go in; every answer has fingerprints only. */
 export const connectorApi = {
   create: (input: ConnectorInput) => api<Connector>("/api/connectors", { body: input }),
   update: (id: string, patch: ConnectorInput) => api<Connector>(connectorPath(id), { method: "PATCH", body: patch }),
   remove: (id: string) => api<{ ok: true }>(connectorPath(id), { method: "DELETE" }),
   saveToken: (id: string, value: string) => api<Connector>(connectorPath(id, "/token"), { method: "PUT", body: { value } }),
   removeToken: (id: string) => api<Connector>(connectorPath(id, "/token"), { method: "DELETE" }),
-  saveClientSecret: (id: string, value: string) => api<Connector>(connectorPath(id, "/client-secret"), { method: "PUT", body: { value } }),
-  removeClientSecret: (id: string) => api<Connector>(connectorPath(id, "/client-secret"), { method: "DELETE" }),
   saveEnv: (id: string, name: string, value: string) => api<Connector>(connectorPath(id, `/env/${encodeURIComponent(name)}`), { method: "PUT", body: { value } }),
   removeEnv: (id: string, name: string) => api<Connector>(connectorPath(id, `/env/${encodeURIComponent(name)}`), { method: "DELETE" }),
-  /** The provider's sign-in page, returning to `origin` (this page's) when the server allows it. */
-  startSignIn: (id: string, origin: string) => api<ConnectorSignIn>(connectorPath(id, "/oauth/start"), { body: { origin } }),
-  /** Paste-back: the address the provider's page ended up on. */
-  completeSignIn: (url: string) => api<Connector>("/api/connectors/oauth/complete", { body: { url } }),
-  signOut: (id: string) => api<Connector>(connectorPath(id, "/sign-out"), { method: "POST" }),
   test: (id: string) => api<Connector>(connectorPath(id, "/test"), { method: "POST" }),
 }
 

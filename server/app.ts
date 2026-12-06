@@ -49,8 +49,8 @@ import { HookEngine } from "./hooks.js"
 import { HOOK_ACTIONS, HOOK_SOURCES, HOOK_TEMPLATES, HOOK_TRIGGERS } from "../shared/hooks.js"
 import { DEFAULT_OWNER_NAME } from "../shared/owner.js"
 import { NOTE_BUDGET_LIMITS } from "../shared/notes.js"
-import { DEFAULT_PROVIDERS, RUNNERS, type Runner } from "../shared/runner.js"
-import { AGENT_CLIS, MANAGER_CLIS } from "../shared/agentCli.js"
+import { DEFAULT_PROVIDERS, RUNNERS, isDefaultProvider, type Runner } from "../shared/runner.js"
+import { AGENT_CLIS, MANAGER_CLIS, isAgentCli, type AgentCli } from "../shared/agentCli.js"
 import { harnessDefaults } from "../shared/harnessDefaults.js"
 import { hasOwnCodexLogin, serverCodexHome } from "./chatAgent.js"
 import { limitState, limitsReport } from "./loginLimits.js"
@@ -64,10 +64,8 @@ import { IdentityDetector, type DetectOptions } from "./identity/detect.js"
 import { assignChecked, detectFor, importDetected, importInput, runningTask, testRepos } from "./identity/setup.js"
 import { SecretBox } from "./identity/secretBox.js"
 import { ConnectorService } from "./connectors/service.js"
-import { ConnectorSignIns } from "./connectors/oauth.js"
-import { OAUTH_CALLBACK_PATH } from "../shared/connectors.js"
 import { isGpuBox, shortGpu } from "../shared/runpod.js"
-import { DEFAULT_GPU_PROVIDER, GPU_PROVIDERS, gpuBoxProvider, type GpuProvider } from "../shared/gpu.js"
+import { DEFAULT_GPU_PROVIDER, GPU_PROVIDERS, gpuBoxProvider, isGpuProvider, type GpuProvider } from "../shared/gpu.js"
 import { isDockerBox } from "../shared/docker.js"
 import { gpuMachinePatch } from "./runpod/settings.js"
 import { DockerService } from "./docker/service.js"
@@ -90,6 +88,8 @@ import { serverCliProblems } from "../shared/claudeCli.js"
 import { launcherChannel, SelfUpdate, type UpdateChannel } from "./selfUpdate.js"
 import { BOX_ACTORS, BOX_EVENT_TYPES, type BoxActorKind, type BoxEventType } from "../shared/boxHistory.js"
 import { CLOUD_PROVIDERS, MAX_TTS_CHARS } from "../shared/tts.js"
+import { PluginStore } from "./plugins.js"
+import { defaultProviderAdded, enabledGpuClouds, enabledHarnesses, enabledManagers, notAddedMessage, PLUGIN_IDS } from "../shared/plugins.js"
 
 const idSchema = z
   .string()
@@ -409,7 +409,7 @@ export interface BoxYard {
   machineActions: MachineActions
   /** Settings › Identities: the GitHub account, author and Claude login each project's agents use (docs/identities.md). */
   identities: Identities
-  /** Settings › Connectors: external MCP servers some sessions get (docs/connectors.md). */
+  /** Settings › MCP servers: external MCP servers some sessions get (docs/connectors.md). */
   connectors: ConnectorService
   /** Settings › Credentials › More Claude / Codex logins and their rotation (docs/logins.md). */
   logins: AgentLogins
@@ -452,8 +452,6 @@ export function createBoxYard(
     setup?: Pick<SetupDeps, "listBoxes" | "fetch" | "anthropicBaseUrl" | "timeoutMs" | "localCheck">
     /** A made-up home folder and PATH for identity detection to read instead of this computer's (tests, mock screenshots). */
     detect?: Pick<DetectOptions, "home" | "env">
-    /** Stands in for fetch in connectors' OAuth requests (tests). */
-    connectorFetch?: typeof globalThis.fetch
     /** A made-up computer for machine_stats to read instead of this one (tests). */
     machine?: MachineReaders
     /** Stands in for open_on_computer's opener (tests: a fake spawn, never the real `open`). */
@@ -511,7 +509,7 @@ export function createBoxYard(
   // The limits runs report (server/loginLimits.ts): a login at its limit sits out until its window resets.
   logins.setLimitSource((id) => limitState(store, id))
   store.transcriptSecrets = secretValues
-  // External MCP connectors (docs/connectors.md). Their secrets go in through Settings only, and out only into a session's
+  // MCP servers (docs/connectors.md). Their secrets go in through Settings only, and out only into a session's
   // connection; a Coordinator connector never reaches a status-only project (Connectors.reaches).
   const connectors = new ConnectorService({
     db,
@@ -519,10 +517,7 @@ export function createBoxYard(
     statusOnly: (projectId) => identities.statusOnly(projectId),
     projectExists: (projectId) => Boolean(store.getProject(projectId)),
     projectName: (projectId) => store.getProject(projectId)?.name ?? null,
-    port: c.port,
-    publicUrl: c.publicUrl || undefined,
     redact: (text) => redact(text, secretValues()),
-    fetch: opts.connectorFetch,
   })
   /** A project's identity has to allow where it runs (Identity.runners). */
   const requireIdentityRunner = (identityId: string, runner: Runner) => {
@@ -601,7 +596,10 @@ export function createBoxYard(
     return pod ? { podId: pod.id, gpu: pod.gpu?.id ? shortGpu(pod.gpu.id) : null } : null
   }
   const provider = new LocalRunnerRouter(opts.provider ?? makeProvider(c, settings.credentials), opts.localRunner ?? localRunner(c), gpu.provider, docker.provider, vast.provider, machines.provider, daytona.provider)
+  // The harnesses and runners the owner added (server/plugins.ts): nothing else is shown or runs.
+  const plugins = new PluginStore(store)
   const setup = new Setup({
+    plugins,
     c,
     store,
     credentials: settings.credentials,
@@ -614,6 +612,16 @@ export function createBoxYard(
     ...opts.setup,
   })
   if (freshInstall && c.defaultRunner) setup.firstStart(c.defaultRunner)
+  const carried = plugins.carryOver(freshInstall, {
+    harnesses: () => {
+      const s = settings.get()
+      return [s.agentCli, s.orchestratorCli, s.captainCli]
+    },
+    gpuDefault: () => settings.get().gpuProvider,
+    defaultProvider: () => setup.defaultProvider(),
+    machines: () => machines.list().length,
+  })
+  if (carried?.enabled.length) console.log(`[box-yard] plugins: kept what this install uses (${PluginStore.names(carried)}); change them in Settings › Plugins`)
   const ttsSettings = new TtsSettingsStore(store, c)
   const tts = new TtsService({
     settings: ttsSettings,
@@ -632,6 +640,7 @@ export function createBoxYard(
     fetch: opts.github?.fetch ?? (c.mock ? null : fetch),
   })
   tasks.runnerProblem = (runner, key, cli, gpuCloud) => setup.runnerProblem(runner, key, cli, gpuCloud)
+  tasks.pluginProblem = (cli, runner, gpuCloud) => setup.pluginProblem(cli, runner, gpuCloud)
   // The chats' "@" list (server/runTargets.ts): the same runner checks and machines the task tools go by.
   const runTargetDeps: RunTargetDeps = {
     runnerProblem: (runner, gpuCloud) => setup.runnerProblem(runner, undefined, undefined, gpuCloud),
@@ -642,6 +651,7 @@ export function createBoxYard(
     harnessProblem: (cli, runner, projectId) =>
       projectId ? tasks.requireRunner(runner, projectId, {}, { agentCli: cli }).then(() => null, (err: Error) => err.message) : setup.runnerProblem(runner, undefined, cli),
     defaultRunner: (projectId) => (projectId ? store.getProject(projectId)?.runner : null) ?? setup.defaultRunner(),
+    hidden: (runner) => setup.pluginProblem(null, runner) !== null,
     harnessModels: async (cli) => {
       const s = settings.get()
       const [claude, cursor, codex] = await Promise.all([
@@ -763,10 +773,17 @@ export function createBoxYard(
   orchestrator.env = () => coordinatorEnv.values()
   captains.logins = logins
   threads.logins = logins
-  // External MCP connectors (docs/connectors.md › Sessions): each session gets the ones its scope reaches, side threads none.
+  // MCP servers (docs/connectors.md › Sessions): each session gets the ones its scope reaches, side threads none.
   orchestrator.connectors = (ref) => connectors.session(ref)
   captains.connectors = (ref) => connectors.session(ref)
   tasks.connectors = { session: (ref) => connectors.session(ref), boxKey: (projectId) => connectors.store.boxKey(projectId) }
+  // Box Yard's own OAuth sign-in (and with it the Gmail preset) is gone: a connector that used it is removed once, and
+  // says so. Gmail comes back as an MCP server with secret env vars (docs/gmail-mcp.md).
+  const removedOAuth = connectors.store.removeOAuthConnectors()
+  if (removedOAuth.length)
+    tasks.notice(
+      `⚙️ **${removedOAuth.join(", ")}** removed: Box Yard no longer signs in to MCP servers with OAuth. Add ${removedOAuth.length === 1 ? "it" : "them"} back in Settings › MCP servers with a token or secret env vars; for Gmail, see https://github.com/AgentSystemLabs/box-yard/blob/main/docs/gmail-mcp.md`,
+    )
   // A reply thread's routed messages (sideThreads.ts): to a task's agent as from its card, or into a main chat as
   // Cody's own message. A forward still queued can be taken back (409: it was already read).
   const recalled = (take: () => unknown) => {
@@ -877,6 +894,16 @@ export function createBoxYard(
 
   // The Settings UI's saves. The Coordinator's update_settings goes through the same ones, side effects included.
   const saveSettings = (patch: unknown) => {
+    // The harnesses and GPU cloud Settings runs things on must be added (Settings › Plugins).
+    // Only a change is checked: a save that repeats today's value goes through.
+    const p = (patch ?? {}) as Record<string, unknown>
+    const now = settings.get()
+    for (const k of ["agentCli", "orchestratorCli", "captainCli"] as const) {
+      const v = p[k]
+      if (isAgentCli(v) && v !== now[k] && !plugins.has(v)) throw new BadRequestError(notAddedMessage(v))
+    }
+    const gpu = p.gpuProvider
+    if (isGpuProvider(gpu) && gpu !== now.gpuProvider && !plugins.has(gpu)) throw new BadRequestError(notAddedMessage(gpu))
     const info = settings.update(patch)
     hub.broadcast({ type: "settings", info })
     applyPoolChange()
@@ -922,11 +949,39 @@ export function createBoxYard(
     return info
   }
   const saveRunner = async (runner: unknown) => {
+    if (isDefaultProvider(runner) && !defaultProviderAdded(plugins.state(), runner)) throw new BadRequestError(notAddedMessage(runner === "box" ? "upstash" : runner))
     setup.setRunner(runner)
+    // A gh login may now stand in for the GitHub token, and /api/health's problems change.
+    return saveRunnerStatus()
+  }
+  /**
+   * Save which harnesses and runners the owner uses (onboarding's first step, Settings › Plugins). What Settings runs
+   * on follows: a Coordinator, Captain, task harness, GPU cloud or default provider that was removed moves to the first
+   * one added, so nothing points at a plugin that's gone. Projects and tasks keep theirs; new tasks on one are refused.
+   */
+  const savePlugins = async (ids: unknown[]) => {
+    const state = plugins.set(ids)
+    const s = settings.get()
+    const managers = enabledManagers(state)
+    const harnesses = enabledHarnesses(state)
+    const clouds = enabledGpuClouds(state)
+    const patch: Record<string, unknown> = {}
+    if (!state.enabled.includes(s.orchestratorCli)) patch.orchestratorCli = managers[0]
+    if (!state.enabled.includes(s.captainCli)) patch.captainCli = managers[0]
+    if (!state.enabled.includes(s.agentCli)) patch.agentCli = harnesses[0]
+    if (clouds.length && !state.enabled.includes(s.gpuProvider)) patch.gpuProvider = clouds[0]
+    if (Object.keys(patch).length) saveSettings(patch)
+    const current = setup.defaultProvider()
+    if (!current || !defaultProviderAdded(state, current)) {
+      const next = DEFAULT_PROVIDERS.find((p) => defaultProviderAdded(state, p))
+      if (next) setup.setRunner(next)
+    }
+    return saveRunnerStatus()
+  }
+  const saveRunnerStatus = async () => {
     if (setup.onThisComputer()) await setup.refreshLocal()
     const status = setup.status()
     hub.broadcast({ type: "setup", status })
-    // A gh login may now stand in for the GitHub token, and /api/health's problems change.
     applyPoolChange()
     return status
   }
@@ -960,26 +1015,6 @@ export function createBoxYard(
 
   app.get("/healthz", (_req, res) => {
     res.json({ ok: true, pid: process.pid })
-  })
-
-  // A connector's OAuth provider sends the browser back here (docs/connectors.md › Where the redirect lands). No login:
-  // on an iPhone the provider's page opens in Safari, which a home-screen Box Yard doesn't share cookies with. The state
-  // is the gate: made by a logged-in Sign in, single use, ten minutes, and useless without the verifier held here.
-  app.get(OAUTH_CALLBACK_PATH, async (req, res) => {
-    res.set({
-      "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-      "X-Content-Type-Options": "nosniff",
-    })
-    const params = new URLSearchParams(Object.entries(req.query).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])))
-    try {
-      const done = await connectors.finishSignIn(params)
-      res.type("html").send(callbackPage(true, `${done.label} is connected.`, "You can close this tab: Settings › Connectors shows it."))
-    } catch (err) {
-      const message = err instanceof BadRequestError ? err.message : "Something went wrong finishing the sign-in."
-      res.status(400).type("html").send(callbackPage(false, "The sign-in didn't finish.", redact(message, secretValues())))
-    }
   })
 
   // ---- auth
@@ -1091,6 +1126,11 @@ export function createBoxYard(
   api.get("/projects", (_req, res) => {
     res.json(store.listProjects())
   })
+  /** A project set to a harness or runner the owner hasn't added (Settings › Plugins) is refused. */
+  const requirePlugins = (cli: AgentCli | null, runner: Runner | null, gpu?: GpuProvider | null) => {
+    const problem = setup.pluginProblem(cli, runner, gpu)
+    if (problem) throw new BadRequestError(problem)
+  }
   api.post("/projects", (req, res) => {
     const body = parse(schemas.project, req.body)
     if (store.findProject(body.name)) throw new BadRequestError(`A project named "${body.name}" already exists.`)
@@ -1098,6 +1138,7 @@ export function createBoxYard(
     const runner = body.runner ?? setup.defaultRunner()
     requireIdentityRunner(body.identityId ?? DEFAULT_IDENTITY_ID, runner)
     const gpuProvider = body.gpuProvider ?? (body.runner ? undefined : (setup.defaultGpuProvider() ?? undefined))
+    requirePlugins(body.agentCli ?? null, runner, gpuProvider)
     const project = store.createProject({ ...body, runner, ...(gpuProvider !== undefined && { gpuProvider }) })
     hub.broadcast({ type: "project", project })
     res.status(201).json(project)
@@ -1119,6 +1160,7 @@ export function createBoxYard(
   api.patch("/projects/:id", (req, res) => {
     const body = parse(schemas.projectPatch, req.body)
     const before = store.getProject(req.params.id!)
+    if (before && (body.agentCli || body.runner || body.gpuProvider)) requirePlugins(body.agentCli ?? null, body.runner ?? (body.gpuProvider ? "gpu" : null), body.gpuProvider ?? before.gpuProvider)
     if (before && (body.identityId !== undefined || body.runner !== undefined)) requireIdentityRunner(body.identityId ?? before.identityId, body.runner ?? before.runner ?? "box")
     // Like assign_identity: a running turn keeps the account it started with.
     const busy = before && body.identityId !== undefined && body.identityId !== before.identityId ? runningTask(store, before.id) : undefined
@@ -1232,36 +1274,11 @@ export function createBoxYard(
     connectors.store.removeSecret(req.params.id!, "token")
     res.json(connectors.store.require(req.params.id!))
   })
-  api.put("/connectors/:id/client-secret", (req, res) => {
-    res.json(connectors.saveSecret(req.params.id!, "client_secret", parse(secretBody, req.body).value))
-  })
-  api.delete("/connectors/:id/client-secret", (req, res) => {
-    connectors.store.removeSecret(req.params.id!, "client_secret")
-    res.json(connectors.store.require(req.params.id!))
-  })
   api.put("/connectors/:id/env/:name", (req, res) => {
     res.json(connectors.saveSecret(req.params.id!, { env: req.params.name! }, parse(secretBody, req.body).value))
   })
   api.delete("/connectors/:id/env/:name", (req, res) => {
     connectors.store.removeSecret(req.params.id!, `env:${req.params.name!}`)
-    res.json(connectors.store.require(req.params.id!))
-  })
-  /**
-   * Start an OAuth sign-in: the provider's page to open, and whether it comes back by itself or Cody pastes the address
-   * it lands on. It returns only to an address this request came in on (or BOXYARD_PUBLIC_URL).
-   */
-  api.post("/connectors/:id/oauth/start", async (req, res) => {
-    const body = parse(z.object({ origin: z.string().max(500).optional() }).strict(), req.body ?? {})
-    const here = [req.get("origin"), `${req.protocol}://${req.get("host")}`].filter((x): x is string => !!x)
-    res.json(await connectors.signIns.start(req.params.id!, body.origin ?? here[0]!, here))
-  })
-  /** Paste-back: the address the provider's page ended up on (a loopback one that didn't load on this device). */
-  api.post("/connectors/oauth/complete", async (req, res) => {
-    const { url } = parse(z.object({ url: z.string().min(1).max(8000) }).strict(), req.body)
-    res.json(await connectors.finishSignIn(ConnectorSignIns.pasted(url)))
-  })
-  api.post("/connectors/:id/sign-out", (req, res) => {
-    connectors.store.signOut(req.params.id!)
     res.json(connectors.store.require(req.params.id!))
   })
   /** Connect the way a session would and list its tools; sets its status. */
@@ -1573,6 +1590,10 @@ export function createBoxYard(
     res.json(setup.status())
   })
   /** The setup choice of where agents run: "local" (This computer, no Upstash key needed, the fresh-install default), "box" or "docker". New projects follow it. */
+  /** Which harnesses and box providers Box Yard shows and runs (shared/plugins.ts): the whole set, by id. */
+  api.put("/setup/plugins", async (req, res) => {
+    res.json(await savePlugins(parse(z.object({ enabled: z.array(z.enum(PLUGIN_IDS)).max(PLUGIN_IDS.length) }).strict(), req.body).enabled))
+  })
   api.put("/setup/runner", async (req, res) => {
     res.json(await saveRunner(parse(z.object({ runner: z.enum(DEFAULT_PROVIDERS) }).strict(), req.body).runner))
   })
@@ -2291,13 +2312,4 @@ export function createBoxYard(
       db.close()
     },
   }
-}
-
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!)
-
-/** The page a connector's OAuth callback shows: no script, nothing from the request but the escaped message. */
-function callbackPage(ok: boolean, title: string, detail: string): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>Box Yard: ${escapeHtml(title)}</title>
-<style>body{font:16px/1.5 system-ui,-apple-system,sans-serif;background:#0b0d10;color:#e6e8eb;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;box-sizing:border-box}main{max-width:28rem}h1{font-size:1.25rem;color:${ok ? "#4ade80" : "#f87171"}}p{color:#a3a9b1}</style></head>
-<body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(detail)}</p></main></body></html>`
 }

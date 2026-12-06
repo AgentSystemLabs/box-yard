@@ -20,7 +20,8 @@ import { CodexModelSelect } from "./CodexModelSelect"
 import { titleFromPrompt } from "../../../shared/taskTitle"
 import { type Effort, type Project } from "../../../shared/types"
 import { LOCAL_UNSANDBOXED, RUNNER_LABEL, RUNNER_PHRASE, type Runner } from "../../../shared/runner"
-import { AGENT_CLIS, AGENT_CLI_LABEL, hasSeparateEffort, DEFAULT_AGENT_CLI, type AgentCli } from "../../../shared/agentCli"
+import { useHarnesses, useRunners } from "../lib/plugins"
+import { AGENT_CLI_LABEL, hasSeparateEffort, DEFAULT_AGENT_CLI, type AgentCli } from "../../../shared/agentCli"
 import { harnessDefaults } from "../../../shared/harnessDefaults"
 import { Modal, focusables } from "./Modal"
 import { Kbd } from "./Kbd"
@@ -539,6 +540,9 @@ export function NewTaskDialog({
   const projectCli: AgentCli = project?.agentCli ?? settings?.agentCli ?? DEFAULT_AGENT_CLI
   const [cli, setCli] = useState<AgentCli | "">("")
   const agentCli = cli || projectCli
+  // Only what the owner added (Settings › Plugins).
+  const harnesses = useHarnesses()
+  const runners = useRunners()
   const picker = useRef<HTMLInputElement>(null)
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const models = useModels()
@@ -711,7 +715,7 @@ export function NewTaskDialog({
                 data-testid="new-task-agent-cli"
               >
                 <option value="">Default ({AGENT_CLI_LABEL[projectCli]})</option>
-                {AGENT_CLIS.map((c) => (
+                {harnesses.map((c) => (
                   <option key={c} value={c}>
                     {AGENT_CLI_LABEL[c]}
                   </option>
@@ -752,7 +756,7 @@ export function NewTaskDialog({
               )}
             </Field>
           </div>
-          <RunHereToggle on={runsOn === "local"} projectLocal={projectRunner === "local"} onChange={(on) => setRunner(on ? "local" : projectRunner === "local" ? "box" : projectRunner)} />
+          {runners.includes("local") && (projectRunner !== "local" || runners.includes("box")) && <RunHereToggle on={runsOn === "local"} projectLocal={projectRunner === "local"} onChange={(on) => setRunner(on ? "local" : projectRunner === "local" ? "box" : projectRunner)} />}
         </div>
         {/* Said whether the options are folded or not. */}
         {runsOn === "local" && (

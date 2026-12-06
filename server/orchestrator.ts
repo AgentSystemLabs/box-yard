@@ -246,7 +246,7 @@ export class Orchestrator {
   }
 
   /**
-   * The connectors this run gets: the Coordinator's, with OAuth tokens refreshed when they have under 45 minutes left.
+   * The connectors this run gets: the Coordinator's, with their tokens and secret env vars.
    * Every kind of run gets the same, so a summary or /compact keeps the turn's tools (and its prompt cache); only a
    * turn may call them (claudeArgs). Codex runs get none yet.
    */
@@ -940,7 +940,7 @@ export class Orchestrator {
     return { cli: "claude", bin: bin!, args: [...pre, ...this.claudeArgs(kind, sessionId, resume, ask, connectors)], env, translate: null, after() {}, login: loginRef }
   }
 
-  /** One run of the CLI, with the connectors it gets put together (and refreshed) first. */
+  /** One run of the CLI, with the connectors it gets put together first. */
   private async run(prompt: string, sessionId: string, resume: boolean, kind: RunKind = "turn", ask: RunAsk = {}): Promise<RunResult> {
     const connectors = await this.sessionConnectors()
     return this.spawnRun(prompt, sessionId, resume, kind, ask, connectors)
