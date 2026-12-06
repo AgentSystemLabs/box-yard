@@ -3,6 +3,7 @@ import { flushSync } from "react-dom"
 import { ArrowLeft, Palette, BarChart3, Bell, Bot, Boxes, BriefcaseBusiness, Check, CircleAlert, Cloud, Container, Laptop, Cpu, DollarSign, Fingerprint, FolderGit2, Info, KeyRound, Network, Plug, Puzzle, Server, Search, SlidersHorizontal, X, Volume2, Webhook, type LucideIcon } from "lucide-react"
 import { useAgentSettings, useHealth, useModels, usePlugins, useResetSettings, useSaveSettings, useSettings } from "../lib/queries"
 import { PluginsPanel } from "./Plugins"
+import { has } from "../../../shared/plugins"
 import {
   sectionAdded,
   SETTINGS_SECTIONS,
@@ -214,9 +215,11 @@ function WarmIdlePicker({ id, value, onChange, disabled, field }: { id: string; 
 
 /** One of `clis` (shared/agentCli.ts): every harness for task agents, Claude Code or Codex for the Coordinator and Captains. */
 function AgentCliSelect<C extends AgentCli>({ id, value, onChange, testId, clis }: { id: string; value: C; onChange: (v: C) => void; testId: string; clis: readonly C[] }) {
+  // Only the harnesses the owner added (Settings › Plugins), plus the saved one.
+  const plugins = usePlugins()
   return (
     <Select id={id} className="w-full" value={value} onChange={(e) => onChange(e.target.value as C)} data-testid={testId}>
-      {clis.map((c) => (
+      {clis.filter((c) => has(plugins, c) || c === value).map((c) => (
         <option key={c} value={c}>
           {AGENT_CLI_LABEL[c]}
         </option>

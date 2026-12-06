@@ -3,6 +3,7 @@
 // saved. Tokens, client secrets and secret env vars go in through write-only fields and never come back: the cards
 // show fingerprints.
 import { useState, type ReactNode } from "react"
+import { useRunners } from "../lib/plugins"
 import { Check, ClipboardPaste, KeyRound, LogIn, LogOut, Pencil, Play, Plus, Trash2, Undo2, X } from "lucide-react"
 import { connectorApi, useConnectors, useIdentities, useProjects, useTestConnector } from "../lib/queries"
 import { useDraft } from "../lib/settingsDraft"
@@ -1077,6 +1078,8 @@ function ScopeFields({
   const projectWide = f.sessions.some((s) => s !== "coordinator")
   const sealedBlocked = f.sessions.includes("coordinator") && projectWide
   const remoteRunners = f.sessions.includes("agent") && f.runners.some((r) => r !== "local")
+  // Only the runners the owner added (Settings › Plugins), plus any already ticked.
+  const shownRunners = useRunners(...f.runners)
   return (
     <FormField id={fid("sessions")} label="Who gets it" hint="Start small: the Coordinator only. Captains, agents, other projects and remote runners are each a choice you make.">
       <div id={fid("sessions")} className="flex flex-col gap-1">
@@ -1133,7 +1136,7 @@ function ScopeFields({
         <div className="mt-2 space-y-1 rounded-lg border border-zinc-800 p-3">
           <p className="text-xs font-medium text-zinc-400">Agents on</p>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {RUNNERS.map((r) => (
+            {shownRunners.map((r) => (
               <label key={r} className={cx("flex min-h-11 items-center gap-2 text-sm", localOnly && r !== "local" ? "text-zinc-500" : "text-zinc-300")}>
                 <input
                   type="checkbox"

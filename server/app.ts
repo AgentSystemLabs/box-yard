@@ -683,6 +683,7 @@ export function createBoxYard(
     harnessProblem: (cli, runner, projectId) =>
       projectId ? tasks.requireRunner(runner, projectId, {}, { agentCli: cli }).then(() => null, (err: Error) => err.message) : setup.runnerProblem(runner, undefined, cli),
     defaultRunner: (projectId) => (projectId ? store.getProject(projectId)?.runner : null) ?? setup.defaultRunner(),
+    hidden: (runner) => setup.pluginProblem(null, runner) !== null,
     harnessModels: async (cli) => {
       const s = settings.get()
       const [claude, cursor, codex] = await Promise.all([
