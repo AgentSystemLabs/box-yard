@@ -100,6 +100,8 @@ export interface RunTargetSources {
    * settings name). Without it, "@gpu" is one row.
    */
   gpu?: { default: GpuProvider; problems: Record<GpuProvider, string | null>; types: Record<GpuProvider, readonly string[]> }
+  /** A runner the owner hasn't added (Settings › Plugins): its rows are left out, not greyed. */
+  hidden?: (runner: Runner) => boolean
 }
 
 const HIDDEN_WHEN_UNAVAILABLE: Runner[] = ["docker", "gpu"]
@@ -119,9 +121,10 @@ export function buildRunTargets(s: RunTargetSources): RunTarget[] {
   const blocked = (runner: Runner, problem: string | null) => problem ?? s.identityProblem?.(runner) ?? null
   const sshProblem = s.machines.length ? null : "no SSH machine is set up (Settings › Machines)"
   const local = s.localLabel
+  const shown = (runner: Runner) => !s.hidden?.(runner)
   if (local) {
     const has = s.machines.some((m) => m.labels.includes(local) || normalizeLabel(m.name) === local)
-    out.push({
+    if (shown("ssh")) out.push({
       token: "local",
       value: "local",
       kind: "runner",
@@ -129,12 +132,12 @@ export function buildRunTargets(s: RunTargetSources): RunTarget[] {
       detail: "What Local means in Settings › Machines",
       disabled: blocked("ssh", has ? null : `no SSH machine has the label ${local}`),
     })
-    out.push({ token: "this-computer", value: THIS_COMPUTER, kind: "runner", label: "This computer", detail: "Box Yard's own computer", disabled: blocked("local", s.problems.local) })
-  } else {
+    if (shown("local")) out.push({ token: "this-computer", value: THIS_COMPUTER, kind: "runner", label: "This computer", detail: "Box Yard's own computer", disabled: blocked("local", s.problems.local) })
+  } else if (shown("local")) {
     out.push({ token: "local", value: "local", kind: "runner", label: "This computer", detail: "Box Yard's own computer", disabled: blocked("local", s.problems.local) })
   }
-  out.push({ token: "box", value: "box", kind: "runner", label: "Upstash box", detail: "A cloud sandbox", disabled: blocked("box", s.problems.box), defaultLabel: "Default size" })
-  out.push(...BOX_SIZE_ORDER.map((size): RunTarget => ({ token: `box:${size}`, aliases: [`box-${size}`], value: `box:${size}`, kind: "runner", label: `Upstash ${BOX_SIZE_SPECS[size].label}`, detail: sizeSpecLine(size), disabled: blocked("box", s.problems.box), under: "box" })))
+  if (shown("box")) out.push({ token: "box", value: "box", kind: "runner", label: "Upstash box", detail: "A cloud sandbox", disabled: blocked("box", s.problems.box), defaultLabel: "Default size" })
+  if (shown("box")) out.push(...BOX_SIZE_ORDER.map((size): RunTarget => ({ token: `box:${size}`, aliases: [`box-${size}`], value: `box:${size}`, kind: "runner", label: `Upstash ${BOX_SIZE_SPECS[size].label}`, detail: sizeSpecLine(size), disabled: blocked("box", s.problems.box), under: "box" })))
   for (const runner of ["docker", "gpu"] as const) {
     const problem = s.gpu && runner === "gpu" ? s.gpu.problems[s.gpu.default] : s.problems[runner]
     if (problem && HIDDEN_WHEN_UNAVAILABLE.includes(runner)) continue
@@ -158,6 +161,7 @@ export function buildRunTargets(s: RunTargetSources): RunTarget[] {
     }))
   }
   const taken = new Set(out.flatMap((t) => [t.token, ...(t.aliases ?? [])]))
+  if (!shown("ssh")) return out
   for (const m of [...s.machines].sort((a, b) => a.name.localeCompare(b.name))) {
     const name = normalizeLabel(m.name)
     if (!name) continue

@@ -18,6 +18,7 @@ import type { TtsInfo } from "../../../shared/tts"
 import type { UpdateStatus } from "../../../shared/selfUpdate"
 import type { LimitsReport } from "../../../shared/loginLimits"
 import type { CredentialKey, CredentialTest, CredentialsPatch, RecentRepos, SetupStatus } from "../../../shared/setup"
+import type { PluginId, PluginState } from "../../../shared/plugins"
 import type { AgentLogin, AgentLoginInput, LoginHarness } from "../../../shared/agentLogins"
 import type { RunPodGpuOption, RunPodImageBuild, RunPodStatus } from "../../../shared/runpod"
 import type { VastGpuOption, VastStatus } from "../../../shared/vast"
@@ -538,6 +539,21 @@ export function useSaveRunnerChoice() {
     },
   })
 }
+/** Which harnesses and box providers Box Yard shows and runs (shared/plugins.ts): the whole set. */
+export function useSavePlugins() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (enabled: PluginId[]) => api<SetupStatus>("/api/setup/plugins", { method: "PUT", body: { enabled } }),
+    onSuccess: (status) => {
+      qc.setQueryData(keys.setup, status)
+      // The Coordinator's, Captains' and tasks' harness may have moved to an added one.
+      void qc.invalidateQueries({ queryKey: keys.agentSettings })
+      void qc.invalidateQueries({ queryKey: keys.health })
+    },
+  })
+}
+/** The harnesses and box providers the owner added; undefined while loading. */
+export const usePlugins = (): PluginState | undefined => useSetup().data?.plugins
 /** Look at this computer's tools and logins again (Node, claude, gh, Chrome). */
 export function useCheckLocal() {
   const qc = useQueryClient()

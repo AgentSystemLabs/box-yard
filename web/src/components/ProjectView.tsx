@@ -33,13 +33,14 @@ import { RUNPOD_CLOUDS, RUNPOD_MACHINE_LIMITS, shortGpu, type ProjectGpuMachine,
 import { GpuTypePicker } from "./GpuTypePicker"
 import { VastGpuPicker } from "./VastSettings"
 import { DaytonaGpuPicker } from "./DaytonaSettings"
-import { DEFAULT_GPU_PROVIDER, GPU_DEFAULT_PATH, GPU_POD_NOUN, GPU_POD_NOUNS, GPU_PROVIDERS, GPU_PROVIDER_LABEL, GPU_SETTINGS_PATH, effectiveGpuProvider, type GpuProvider } from "../../../shared/gpu"
+import { DEFAULT_GPU_PROVIDER, GPU_DEFAULT_PATH, GPU_POD_NOUN, GPU_POD_NOUNS, GPU_PROVIDER_LABEL, GPU_SETTINGS_PATH, effectiveGpuProvider, type GpuProvider } from "../../../shared/gpu"
 import { daytonaGpuLabel, daytonaMachine } from "../../../shared/daytona"
 import { CLOUD_HELP, CLOUD_OPTION } from "./RunPodSettings"
 import { DEFAULT_NOTE_BUDGET, NOTE_BUDGET_LIMITS } from "../../../shared/notes"
-import { LOCAL_UNSANDBOXED, RUNNERS, RUNNER_LABEL, RUNNER_PHRASE, type Runner } from "../../../shared/runner"
+import { LOCAL_UNSANDBOXED, RUNNER_LABEL, RUNNER_PHRASE, type Runner } from "../../../shared/runner"
+import { useGpuClouds, useHarnesses, useRunners } from "../lib/plugins"
 import { DOCKERFILE_TEMPLATE, type ProjectDocker } from "../../../shared/docker"
-import { AGENT_CLIS, AGENT_CLI_LABEL, DEFAULT_AGENT_CLI, type AgentCli } from "../../../shared/agentCli"
+import { AGENT_CLI_LABEL, DEFAULT_AGENT_CLI, type AgentCli } from "../../../shared/agentCli"
 import { confirmDialog } from "../lib/confirm"
 import { refusedByBrowser } from "../lib/settingsValidation"
 import { PROJECT_COLORS, projectColors, type ProjectColor } from "../../../shared/projectColors"
@@ -116,6 +117,7 @@ function ProjectBoxSettings(p: {
   const setM = (patch: Partial<MachineDraft>) => p.setMachine({ ...m, ...patch })
   // The cloud its new pods come from: its own pick, else Settings › Box providers › Default GPU cloud.
   const globalCloud = settings.data?.settings.gpuProvider ?? DEFAULT_GPU_PROVIDER
+  const clouds = useGpuClouds(m.provider || null)
   const provider = effectiveGpuProvider(m.provider || null, globalCloud)
   const onVast = provider === "vast"
   const onDaytona = provider === "daytona"
@@ -258,7 +260,7 @@ function ProjectBoxSettings(p: {
             data-testid="project-gpu-provider"
           >
             <option value="">Global: {GPU_PROVIDER_LABEL[globalCloud]}</option>
-            {GPU_PROVIDERS.map((c) => (
+            {clouds.map((c) => (
               <option key={c} value={c}>
                 {GPU_PROVIDER_LABEL[c]}
               </option>
@@ -996,6 +998,9 @@ function ProjectSettingsForm({
   const [machineLabel, setMachineLabel] = useState(project.machineLabel ?? "")
   // "" follows Settings › Box agents › Agent.
   const [agentCli, setAgentCli] = useState<AgentCli | "">(project.agentCli ?? "")
+  // Only what the owner added (Settings › Plugins), plus what the project already has.
+  const runners = useRunners(project.runner ?? "box")
+  const harnesses = useHarnesses(project.agentCli)
   const [boxSize, setBoxSize] = useState<BoxSize | "">(project.boxSize ?? "")
   const [partialClone, setPartialClone] = useState<"" | "on" | "off">(project.partialClone === null ? "" : project.partialClone ? "on" : "off")
   const [pushAtTurnEnd, setPushAtTurnEnd] = useState<"" | "on" | "off">(project.pushAtTurnEnd === null ? "" : project.pushAtTurnEnd ? "on" : "off")
@@ -1258,7 +1263,7 @@ function ProjectSettingsForm({
             <div className="space-y-2">
               <StackedField label="Runs on" changed={changed("runner")} hint={<>{runsOn[runner]}{runner !== (project.runner ?? "box") && " Its tasks move over when nothing would be lost."}</>}>
                 <Select className="w-full @md:w-80" value={runner} onChange={(e) => setRunner(e.target.value as Runner)} data-testid="project-runner">
-                  {RUNNERS.map((r) => (
+                  {runners.map((r) => (
                     <option
                       key={r}
                       value={r}
@@ -1320,7 +1325,7 @@ function ProjectSettingsForm({
               <StackedField label="Agent" changed={changed("agentCli")} hint="The coding agent its new tasks run on. Tasks it already has keep theirs.">
                 <Select className="w-full @md:w-80" value={agentCli} onChange={(e) => setAgentCli(e.target.value as AgentCli | "")} data-testid="project-agent-cli">
                   <option value="">Settings default ({AGENT_CLI_LABEL[defaultAgentCli]})</option>
-                  {AGENT_CLIS.map((c) => (
+                  {harnesses.map((c) => (
                     <option key={c} value={c}>
                       {AGENT_CLI_LABEL[c]}
                     </option>

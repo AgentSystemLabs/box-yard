@@ -804,6 +804,8 @@ export class TaskManager {
    * `key` says whether the task's turns would have a key for `cli` (turnCredentials, codexCredentials); undefined: the global one.
    */
   runnerProblem: ((runner: Runner, key?: boolean, cli?: AgentCli, gpuCloud?: GpuProvider) => Promise<string | null>) | null = null
+  /** Why `cli` on `runner` (its GPU cloud) isn't allowed because the owner hasn't added it (server/plugins.ts), or null. */
+  pluginProblem: ((cli: AgentCli | null, runner: Runner | null, gpuCloud?: GpuProvider | null) => string | null) | null = null
   /** Agents waiting mid-turn for their Captain's reply, by task. */
   private captainWaits = new Map<string, CaptainWait[]>()
   /** RunPod GPU pods, or null when this install has no GPU runner. */
@@ -1261,12 +1263,19 @@ export class TaskManager {
     taskEnv: Record<string, string> = {},
     agent?: { agentCli?: AgentCli | null; model?: string | null; machineLabel?: string | null; gpu?: GpuPick | null },
   ): Promise<void> {
-    if (!runner || !this.runnerProblem) return
-    // A GPU no cloud by that name has is a typo, not a wait.
-    if (runner === "gpu" && agent?.gpu) this.gpuPickOf(agent.gpu)
     const project = projectId ? this.store.getProject(projectId) : null
     // The CLI the task runs on decides which key counts: a Codex task needs a Codex login, a Cursor one a Cursor key.
     const cli = project ? this.agentCliFor(agent ?? {}, project) : (agent?.agentCli ?? this.settings.get().agentCli)
+    // A harness or runner the owner hasn't added (Settings › Plugins) is refused wherever the task would run.
+    if (this.pluginProblem) {
+      const where = runner ?? project?.runner ?? null
+      const cloud = where !== "gpu" ? undefined : (agent?.gpu?.provider ?? (project ? this.gpuCloudOf(project.id) : undefined))
+      const problem = this.pluginProblem(cli, where, cloud)
+      if (problem) throw new BadRequestError(`Can't run it: ${problem}.`)
+    }
+    if (!runner || !this.runnerProblem) return
+    // A GPU no cloud by that name has is a typo, not a wait.
+    if (runner === "gpu" && agent?.gpu) this.gpuPickOf(agent.gpu)
     const key = !project
       ? undefined
       : cli === "codex"

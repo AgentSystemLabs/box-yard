@@ -52,8 +52,8 @@ import { HookEngine } from "./hooks.js"
 import { HOOK_ACTIONS, HOOK_SOURCES, HOOK_TEMPLATES, HOOK_TRIGGERS } from "../shared/hooks.js"
 import { DEFAULT_OWNER_NAME } from "../shared/owner.js"
 import { NOTE_BUDGET_LIMITS } from "../shared/notes.js"
-import { DEFAULT_PROVIDERS, RUNNERS, type Runner } from "../shared/runner.js"
-import { AGENT_CLIS, MANAGER_CLIS } from "../shared/agentCli.js"
+import { DEFAULT_PROVIDERS, RUNNERS, isDefaultProvider, type Runner } from "../shared/runner.js"
+import { AGENT_CLIS, MANAGER_CLIS, isAgentCli, type AgentCli } from "../shared/agentCli.js"
 import { harnessDefaults } from "../shared/harnessDefaults.js"
 import { hasOwnCodexLogin, serverCodexHome } from "./chatAgent.js"
 import { limitState, limitsReport } from "./loginLimits.js"
@@ -68,7 +68,7 @@ import { assignChecked, detectFor, importDetected, importInput, runningTask, tes
 import { SecretBox } from "./identity/secretBox.js"
 import { ConnectorService } from "./connectors/service.js"
 import { isGpuBox, shortGpu } from "../shared/runpod.js"
-import { DEFAULT_GPU_PROVIDER, GPU_PROVIDERS, gpuBoxProvider, type GpuProvider } from "../shared/gpu.js"
+import { DEFAULT_GPU_PROVIDER, GPU_PROVIDERS, gpuBoxProvider, isGpuProvider, type GpuProvider } from "../shared/gpu.js"
 import { isDockerBox } from "../shared/docker.js"
 import { gpuMachinePatch } from "./runpod/settings.js"
 import { DockerService } from "./docker/service.js"
@@ -91,6 +91,8 @@ import { serverCliProblems } from "../shared/claudeCli.js"
 import { launcherChannel, SelfUpdate, type UpdateChannel } from "./selfUpdate.js"
 import { BOX_ACTORS, BOX_EVENT_TYPES, type BoxActorKind, type BoxEventType } from "../shared/boxHistory.js"
 import { CLOUD_PROVIDERS, MAX_TTS_CHARS } from "../shared/tts.js"
+import { PluginStore } from "./plugins.js"
+import { defaultProviderAdded, enabledGpuClouds, enabledHarnesses, enabledManagers, notAddedMessage, PLUGIN_IDS } from "../shared/plugins.js"
 
 const idSchema = z
   .string()
@@ -619,7 +621,10 @@ export function createBoxYard(
     return pod ? { podId: pod.id, gpu: pod.gpu?.id ? shortGpu(pod.gpu.id) : null } : null
   }
   const provider = new LocalRunnerRouter(opts.provider ?? makeProvider(c, settings.credentials), opts.localRunner ?? localRunner(c), gpu.provider, docker.provider, vast.provider, machines.provider, daytona.provider)
+  // The harnesses and runners the owner added (server/plugins.ts): nothing else is shown or runs.
+  const plugins = new PluginStore(store)
   const setup = new Setup({
+    plugins,
     c,
     store,
     credentials: settings.credentials,
@@ -632,6 +637,16 @@ export function createBoxYard(
     ...opts.setup,
   })
   if (freshInstall && c.defaultRunner) setup.firstStart(c.defaultRunner)
+  const carried = plugins.carryOver(freshInstall, {
+    harnesses: () => {
+      const s = settings.get()
+      return [s.agentCli, s.orchestratorCli, s.captainCli]
+    },
+    gpuDefault: () => settings.get().gpuProvider,
+    defaultProvider: () => setup.defaultProvider(),
+    machines: () => machines.list().length,
+  })
+  if (carried?.enabled.length) console.log(`[box-yard] plugins: kept what this install uses (${PluginStore.names(carried)}); change them in Settings › Plugins`)
   const ttsSettings = new TtsSettingsStore(store, c)
   const tts = new TtsService({
     settings: ttsSettings,
@@ -650,6 +665,7 @@ export function createBoxYard(
     fetch: opts.github?.fetch ?? (c.mock ? null : fetch),
   })
   tasks.runnerProblem = (runner, key, cli, gpuCloud) => setup.runnerProblem(runner, key, cli, gpuCloud)
+  tasks.pluginProblem = (cli, runner, gpuCloud) => setup.pluginProblem(cli, runner, gpuCloud)
   // The chats' "@" list (server/runTargets.ts): the same runner checks and machines the task tools go by.
   const runTargetDeps: RunTargetDeps = {
     runnerProblem: (runner, gpuCloud) => setup.runnerProblem(runner, undefined, undefined, gpuCloud),
@@ -660,6 +676,7 @@ export function createBoxYard(
     harnessProblem: (cli, runner, projectId) =>
       projectId ? tasks.requireRunner(runner, projectId, {}, { agentCli: cli }).then(() => null, (err: Error) => err.message) : setup.runnerProblem(runner, undefined, cli),
     defaultRunner: (projectId) => (projectId ? store.getProject(projectId)?.runner : null) ?? setup.defaultRunner(),
+    hidden: (runner) => setup.pluginProblem(null, runner) !== null,
     harnessModels: async (cli) => {
       const s = settings.get()
       const [claude, cursor, codex] = await Promise.all([
@@ -901,6 +918,16 @@ export function createBoxYard(
 
   // The Settings UI's saves. The Coordinator's update_settings goes through the same ones, side effects included.
   const saveSettings = (patch: unknown) => {
+    // The harnesses and GPU cloud Settings runs things on must be added (Settings › Plugins).
+    // Only a change is checked: a save that repeats today's value goes through.
+    const p = (patch ?? {}) as Record<string, unknown>
+    const now = settings.get()
+    for (const k of ["agentCli", "orchestratorCli", "captainCli"] as const) {
+      const v = p[k]
+      if (isAgentCli(v) && v !== now[k] && !plugins.has(v)) throw new BadRequestError(notAddedMessage(v))
+    }
+    const gpu = p.gpuProvider
+    if (isGpuProvider(gpu) && gpu !== now.gpuProvider && !plugins.has(gpu)) throw new BadRequestError(notAddedMessage(gpu))
     const info = settings.update(patch)
     hub.broadcast({ type: "settings", info })
     applyPoolChange()
@@ -946,11 +973,39 @@ export function createBoxYard(
     return info
   }
   const saveRunner = async (runner: unknown) => {
+    if (isDefaultProvider(runner) && !defaultProviderAdded(plugins.state(), runner)) throw new BadRequestError(notAddedMessage(runner === "box" ? "upstash" : runner))
     setup.setRunner(runner)
+    // A gh login may now stand in for the GitHub token, and /api/health's problems change.
+    return saveRunnerStatus()
+  }
+  /**
+   * Save which harnesses and runners the owner uses (onboarding's first step, Settings › Plugins). What Settings runs
+   * on follows: a Coordinator, Captain, task harness, GPU cloud or default provider that was removed moves to the first
+   * one added, so nothing points at a plugin that's gone. Projects and tasks keep theirs; new tasks on one are refused.
+   */
+  const savePlugins = async (ids: unknown[]) => {
+    const state = plugins.set(ids)
+    const s = settings.get()
+    const managers = enabledManagers(state)
+    const harnesses = enabledHarnesses(state)
+    const clouds = enabledGpuClouds(state)
+    const patch: Record<string, unknown> = {}
+    if (!state.enabled.includes(s.orchestratorCli)) patch.orchestratorCli = managers[0]
+    if (!state.enabled.includes(s.captainCli)) patch.captainCli = managers[0]
+    if (!state.enabled.includes(s.agentCli)) patch.agentCli = harnesses[0]
+    if (clouds.length && !state.enabled.includes(s.gpuProvider)) patch.gpuProvider = clouds[0]
+    if (Object.keys(patch).length) saveSettings(patch)
+    const current = setup.defaultProvider()
+    if (!current || !defaultProviderAdded(state, current)) {
+      const next = DEFAULT_PROVIDERS.find((p) => defaultProviderAdded(state, p))
+      if (next) setup.setRunner(next)
+    }
+    return saveRunnerStatus()
+  }
+  const saveRunnerStatus = async () => {
     if (setup.onThisComputer()) await setup.refreshLocal()
     const status = setup.status()
     hub.broadcast({ type: "setup", status })
-    // A gh login may now stand in for the GitHub token, and /api/health's problems change.
     applyPoolChange()
     return status
   }
@@ -1113,6 +1168,11 @@ export function createBoxYard(
   api.get("/projects", (_req, res) => {
     res.json(store.listProjects())
   })
+  /** A project set to a harness or runner the owner hasn't added (Settings › Plugins) is refused. */
+  const requirePlugins = (cli: AgentCli | null, runner: Runner | null, gpu?: GpuProvider | null) => {
+    const problem = setup.pluginProblem(cli, runner, gpu)
+    if (problem) throw new BadRequestError(problem)
+  }
   api.post("/projects", (req, res) => {
     const body = parse(schemas.project, req.body)
     if (store.findProject(body.name)) throw new BadRequestError(`A project named "${body.name}" already exists.`)
@@ -1120,6 +1180,7 @@ export function createBoxYard(
     const runner = body.runner ?? setup.defaultRunner()
     requireIdentityRunner(body.identityId ?? DEFAULT_IDENTITY_ID, runner)
     const gpuProvider = body.gpuProvider ?? (body.runner ? undefined : (setup.defaultGpuProvider() ?? undefined))
+    requirePlugins(body.agentCli ?? null, runner, gpuProvider)
     const project = store.createProject({ ...body, runner, ...(gpuProvider !== undefined && { gpuProvider }) })
     hub.broadcast({ type: "project", project })
     res.status(201).json(project)
@@ -1141,6 +1202,7 @@ export function createBoxYard(
   api.patch("/projects/:id", (req, res) => {
     const body = parse(schemas.projectPatch, req.body)
     const before = store.getProject(req.params.id!)
+    if (before && (body.agentCli || body.runner || body.gpuProvider)) requirePlugins(body.agentCli ?? null, body.runner ?? (body.gpuProvider ? "gpu" : null), body.gpuProvider ?? before.gpuProvider)
     if (before && (body.identityId !== undefined || body.runner !== undefined)) requireIdentityRunner(body.identityId ?? before.identityId, body.runner ?? before.runner ?? "box")
     // Like assign_identity: a running turn keeps the account it started with.
     const busy = before && body.identityId !== undefined && body.identityId !== before.identityId ? runningTask(store, before.id) : undefined
@@ -1608,6 +1670,10 @@ export function createBoxYard(
     res.json(setup.status())
   })
   /** The setup choice of where agents run: "local" (This computer, no Upstash key needed, the fresh-install default), "box" or "docker". New projects follow it. */
+  /** Which harnesses and box providers Box Yard shows and runs (shared/plugins.ts): the whole set, by id. */
+  api.put("/setup/plugins", async (req, res) => {
+    res.json(await savePlugins(parse(z.object({ enabled: z.array(z.enum(PLUGIN_IDS)).max(PLUGIN_IDS.length) }).strict(), req.body).enabled))
+  })
   api.put("/setup/runner", async (req, res) => {
     res.json(await saveRunner(parse(z.object({ runner: z.enum(DEFAULT_PROVIDERS) }).strict(), req.body).runner))
   })
