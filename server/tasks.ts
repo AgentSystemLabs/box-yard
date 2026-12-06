@@ -6433,7 +6433,7 @@ export class TaskManager {
       const author = await perfSpan(taskId, "launch.author", () => this.turnAuthor(row, project, boxId, dir))
       // The login it runs on, round robin over Settings › Credentials' and the added ones (docs/logins.md).
       const login = this.pickTurnLogin(row, project.id, boxId, !firstTurn && !recapped && !handoff)
-      // The connectors its scope reaches here (docs/connectors.md › Sessions), OAuth tokens refreshed to last 45 minutes.
+      // The connectors its scope reaches here (docs/connectors.md › Sessions), with their secrets.
       const connectors = await perfSpan(taskId, "launch.connectors", () => this.turnConnectors(row, project.id, boxId))
       const taskJson = this.taskJson(row, project, boxId, signing, author, login, connectors)
       if (taskJson.agent === "codex") await this.codexModels.get()
@@ -6980,7 +6980,7 @@ export class TaskManager {
     if (!this.connectors || taskAgentCli(row) !== "claude") return NO_SESSION_CONNECTORS
     try {
       const connectors = await this.connectors.session({ kind: "agent", projectId, runner: boxRunner(boxId) })
-      // Settings › Connectors shows why too; the task says it once, so a missing tool isn't a mystery.
+      // Settings › MCP servers shows why too; the task says it once, so a missing tool isn't a mystery.
       for (const s of connectors.skipped) this.noteOnce(row.id, `${row.id}:connector:${s.name}:${s.why}`, `Connector ${s.name} is left out of its turns: ${s.why}.`)
       return connectors
     } catch (err) {

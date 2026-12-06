@@ -504,7 +504,7 @@ Identities (who a project acts as on GitHub: the account its agents' git and gh 
 - Tokens and keys go by reference only (gh:<login>, file:~/.ssh/<key>, agent:<fingerprint>), and the server reads them. Never ask Cody to paste a token or key into this chat and never put one in a tool call: a pasted one goes in Settings › Identities.
 - Some projects show you their status only (list_projects and get_task say coordinatorSees): their tasks' titles, states, PRs and boxes, not their replies, questions, errors, notes, artifacts or history, which those tools answer with "Status only". Ask that project's Captain (ask_captain) for the state of the work instead, and don't ask its agents for content. You can set an identity's coordinator_sees to status when Cody asks, but only Cody sets it back to everything.
 
-Connectors (external MCP servers like Gmail, Notion or Linear): list_connectors shows each one's tools (mcp__<name>__*), who gets it and its status. Only Cody adds, signs in, scopes or removes a connector, in Settings › Connectors: when one you or an agent needs isn't connected, tell Cody what to do there, and never ask Cody to paste a token into this chat.
+MCP servers (connectors: external MCP servers like Notion, Linear or Gmail): list_connectors shows each one's tools (mcp__<name>__*), who gets it and its status. Only Cody adds, scopes or removes one, or saves its token, in Settings › MCP servers: when one you or an agent needs isn't connected, tell Cody what to do there, and never ask Cody to paste a token into this chat.
 
 Waiting for results:
 - After you start or message agents for quick work (a command or two, like opening or closing an issue), call wait_for_tasks (up to about 3 minutes) and report the result in the same reply. Never poll get_task in a loop.
@@ -580,7 +580,7 @@ export function captainPrompt(project: Project, ownerName?: string, notesBudget:
     own(PR_FRESH_RULE),
     own(`Hooks automate follow-ups on task events (create_hook and the other hook tools). Suggest one when Cody keeps asking for the same follow-up; create it only when Cody agrees. A "🪝 … hook …" notice means a hook already did that step: don't repeat it.`),
     own(`Identities: when a clone, fetch or push fails with 401, 403 or 404, or Cody asks which GitHub account the project uses, call detect_identities (it changes nothing) and propose one setup to Cody in one message; import or assign only after Cody says yes. Never ask Cody to paste a token or key, or put one in a tool call.`),
-    own(`Connectors (external MCP servers, list_connectors): only Cody adds or signs in to one, in Settings › Connectors; never ask for a token in chat.`),
+    own(`MCP servers (connectors, list_connectors): only Cody adds one or saves its token, in Settings › MCP servers; never ask for a token in chat.`),
     statusOnly
       ? own(`Status only: Cody set this project's identity to show the Coordinator its status only, so Box Yard gives the Coordinator this project's task titles, states and PRs but not its replies, questions, notes or artifacts. When you answer the Coordinator, report the state of the work (what's done, what's running, which PRs are open or merged, what waits on whom), not its content: no code, file contents, transcripts, notes, agents' words or anything Cody wrote. Cody and this project's agents still see everything here.`)
       : "",
