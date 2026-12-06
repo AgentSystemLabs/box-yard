@@ -108,7 +108,7 @@ export function TaskSession({ id, onClose, backLabel, scrollKey }: { id: string;
   // Too narrow for both: the thread covers the task, which is out of Tab's reach meanwhile.
   const covered = Boolean(shown) && rootWidth !== undefined && rootWidth < BESIDE
   const sidebarInline = useMinWidth(SIDEBAR_INLINE)
-  const controls = useMemo(() => (inPanel ? <PanelControls name={task?.title ?? "Task"} className="-my-1.5" /> : undefined), [inPanel, task?.title])
+  const controls = useMemo(() => (inPanel ? <PanelControls name={task?.title ?? "Task"} className="-my-1.5" pin={false} /> : undefined), [inPanel, task?.title])
   // The task header supplies Back, title and actions inside the shared conversation panel. Every row lays out in the
   // Captain chat's column (`.chat-column`): the transcript (TaskThread `bare`) and the box as the Captain's do, the other
   // rows as its header (CHAT_COLUMN), so a task is as wide as the Captain at any width.
