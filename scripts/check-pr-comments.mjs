@@ -18,7 +18,7 @@ const now = Date.now()
 const project = { id: "prj_example", name: "Example app", repo: "acme/example-app", description: "", notes: [], envKeys: [], baseBranch: "main", runner: "box", identityId: "idn_default", gpuMachine: { gpuTypes: null, cloud: null, minRamGb: null, minVcpus: null }, docker: { image: null, dockerfile: null }, createdAt: now, color: null }
 const pull = (n) => `https://github.com/acme/example-app/pull/${n}`
 let order = 0
-const task = (id, title, extra = {}) => ({ id, projectId: project.id, title, status: "pr_ready", prompt: "", prUrl: null, prState: null, prMergedAt: null, prNewComments: null, previews: [], waitFor: [], question: null, error: null, scheduleId: null, outcome: null, turnCount: 1, pendingCount: 0, currentTurnId: null, parentTaskId: null, createdAt: now - 60_000 - ++order, updatedAt: now - 60_000 - order, ...extra })
+const task = (id, title, extra = {}) => ({ id, projectId: project.id, title, status: "pr_ready", prompt: "", prUrl: null, prState: null, prMergedAt: null, prNewComments: null, previews: [], waitFor: [], question: null, error: null, outcome: null, turnCount: 1, pendingCount: 0, currentTurnId: null, parentTaskId: null, createdAt: now - 60_000 - ++order, updatedAt: now - 60_000 - order, ...extra })
 const five = task("task_cmt00001", "Checkout page", { prUrl: pull(18), prState: "open", prNewComments: 5 })
 const many = task("task_cmt00002", "Rewrite the importer so a large spreadsheet no longer times out halfway", { prUrl: pull(1204), prState: "open", prNewComments: 250 })
 const draft = task("task_cmt00003", "Dark mode", { prUrl: pull(19), prState: "draft", prNewComments: 1 })
