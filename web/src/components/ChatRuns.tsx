@@ -27,8 +27,9 @@ export type ChatRunsScope = { kind: "coordinator" } | { kind: "captain"; project
 
 export interface ChatRunsView {
   harness: AgentCli
-  /** Its words, shortest first: "Opus 5.5", "Opus 5.5 · High", "Claude · Opus 5.5 · High". */
-  forms: [string, string, string]
+  /** Its words, shortest first: "Opus 5.5", "Opus 5.5 · High", "Claude · Opus 5.5 · High". One to three: a form that
+   *  says no more than the one before (Cursor has no effort; Codex's default model is named by the harness) is left out. */
+  forms: string[]
   /** What each form adds to the one before (its icon first), in the row's 44px buttons (lib/composerRow.ts `runs`). */
   slots: number[]
   /** Its tooltip and name: all of it, and where it comes from. */
@@ -57,20 +58,23 @@ const toSlots = (px: number) => Math.ceil(px / 44 / 0.25) * 0.25
 function view(now: RunsOn, picked: boolean, from: string, name: (cli: AgentCli, id: string | null) => string): ChatRunsView {
   const model = name(now.harness, now.model)
   const effort = EFFORT_LABEL[now.effort as Effort] ?? ""
-  const short = model
-  const mid = [model, effort].filter(Boolean).join(" · ")
-  const full = [AGENT_CLI_SHORT[now.harness], mid].join(" · ")
-  const widths = [short, mid, full].map((t) => Math.max(1, toSlots(CHROME_PX + textPx(t))))
-  const slots = widths.map((w, i) => Math.max(0, w - (i === 0 ? 1 : widths[i - 1]!)))
+  // No model of its own (Codex's default): the harness names it, once.
+  const short = now.model ? model : AGENT_CLI_SHORT[now.harness]
+  const mid = [short, effort].filter(Boolean).join(" · ")
+  const full = now.model ? [AGENT_CLI_SHORT[now.harness], mid].join(" · ") : mid
+  const forms = [...new Set([short, mid, full])]
+  const widths = forms.map((t) => Math.max(1, toSlots(CHROME_PX + textPx(t))))
+  // Each longer form takes a little room more, even where two round alike: a step of none would never fold.
+  const slots = widths.map((w, i) => (i === 0 ? Math.max(0, w - 1) : Math.max(0.25, w - widths[i - 1]!)))
   const all = [AGENT_CLI_LABEL[now.harness], model, effort && `${effort} effort`].filter(Boolean).join(" · ")
-  return { harness: now.harness, forms: [short, mid, full], slots, title: `Runs on ${all} (${from}). Change it`, picked }
+  return { harness: now.harness, forms, slots, title: `Runs on ${all} (${from}). Change it`, picked }
 }
 
-/** A model's name for the readout: "Opus 5.5", "GPT-5.6 Sol", "Default" when the harness picks its own. */
+/** A model's name for the readout: "Opus 5.5", "GPT-5.6 Sol", "its default model" when the harness picks its own. */
 function useNamer() {
   const claude = useModels()
   const cursor = useCursorModels(false).data?.models
-  return useCallback((cli: AgentCli, id: string | null) => (id ? modelName(id, cli, { claude, cursor }) : "Default"), [claude, cursor])
+  return useCallback((cli: AgentCli, id: string | null) => (id ? modelName(id, cli, { claude, cursor }) : "its default model"), [claude, cursor])
 }
 
 /** What a task runs on next: its pins, else what its latest turn ran (or its first will ask for). */
@@ -116,7 +120,6 @@ export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; 
   const button = useRef<HTMLButtonElement>(null)
   if (!view) return <span aria-hidden data-testid="chat-runs-pending" className="h-11 w-11 shrink-0 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:w-8" />
   const Icon = HARNESS_ICON[view.harness]
-  const [short, mid, full] = view.forms
   const at = (i: number) => widths[i] ?? null
   return (
     <>
@@ -132,9 +135,11 @@ export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; 
       >
         <Icon className={cx("h-3.5 w-3.5 shrink-0", view.picked ? "text-yard-400" : "text-zinc-500")} aria-hidden />
         {/* One form at a time, by the box's width; a narrow box shows the icon alone. */}
-        <span aria-hidden className={cx(onRow(at(0)), inMenu(at(1)))}>{short}</span>
-        <span aria-hidden className={cx(onRow(at(1)), inMenu(at(2)))}>{mid}</span>
-        <span aria-hidden className={onRow(at(2))}>{full}</span>
+        {view.forms.map((form, i) => (
+          <span key={i} aria-hidden className={cx(onRow(at(i)), i + 1 < view.forms.length && inMenu(at(i + 1)))}>
+            {form}
+          </span>
+        ))}
       </button>
       {open && <ChatRunsSheet scope={scope} onClose={() => setOpen(false)} returnFocus={() => button.current} />}
     </>

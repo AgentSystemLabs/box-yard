@@ -21,13 +21,15 @@ export function harnessModelTargets(harnesses: RunTarget[], sources: HarnessPick
     const cli = h.value as AgentCli
     const saved = sources.defaults[cli]
     const effortWords = saved.effort === "orchestrator" ? "Automatic effort" : saved.effort ? `${EFFORT_LABEL[saved.effort]} effort` : null
-    const defaultDetail = [saved.model || "CLI default", effortWords].filter(Boolean).join(" · ")
-    const root = { ...h, defaultLabel: "Settings default", detail: defaultDetail }
     const unlisted = { id: saved.model, label: saved.model, efforts: [] as Effort[] }
     const codex = sources.codex ?? CODEX_MODELS
     const models = cli === "opencode" ? (saved.model ? [unlisted] : [])
       : cli === "codex" ? (saved.model && !codex.some((m) => m.id === saved.model) ? [...codex, unlisted] : codex)
       : cli === "cursor" ? sources.cursor.map((m) => ({ ...m, efforts: [] as Effort[] })) : sources.claude ?? BUILTIN_MODELS
+    // The saved model by its catalog name ("Opus 5.5"), as its row below says it; an id the catalog lacks as it is.
+    const savedName = saved.model ? models.find((m) => m.id === saved.model)?.label ?? saved.model : "CLI default"
+    const defaultDetail = [savedName, effortWords].filter(Boolean).join(" · ")
+    const root = { ...h, defaultLabel: "Settings default", detail: defaultDetail }
     return [root, ...models.flatMap((m): RunTarget[] => {
       const token = `${h.token}:${modelToken(m.id)}`
       const { group, note }: Partial<ClaudeModel> = m
