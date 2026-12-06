@@ -6980,7 +6980,7 @@ export class TaskManager {
     if (!this.connectors || taskAgentCli(row) !== "claude") return NO_SESSION_CONNECTORS
     try {
       const connectors = await this.connectors.session({ kind: "agent", projectId, runner: boxRunner(boxId) })
-      // Settings › Connectors shows why too; the task says it once, so a missing tool isn't a mystery.
+      // Settings › MCP servers shows why too; the task says it once, so a missing tool isn't a mystery.
       for (const s of connectors.skipped) this.noteOnce(row.id, `${row.id}:connector:${s.name}:${s.why}`, `Connector ${s.name} is left out of its turns: ${s.why}.`)
       return connectors
     } catch (err) {
