@@ -59,12 +59,13 @@ import { Helm } from "./ShipIcons"
 import { useCaptainMark } from "./CaptainIcon"
 import { SIDEBAR_INLINE, useMinWidth } from "../lib/sidebar"
 import { pickProject, setChatProjectFilter } from "../lib/projectBar"
-import { COORDINATOR_CHAT } from "../lib/threads"
+import { COORDINATOR_CHAT, closeThread, useOpenThread } from "../lib/threads"
 import { useTiles } from "../lib/taskTiles"
 import { CONTEXT_WARN_PCT, contextLabel, contextPct, contextTone, formatTokens } from "./ContextMeter"
 import { StickyScroll, createJumpStore, type StickyScrollHandle } from "./StickyScroll"
 import { SelectionToTask } from "./SelectionToTask"
 import { SideThreadPane, ThreadChatProvider, ThreadMarkers, useReplyTo } from "./SideThread"
+import { PullRequestsButton, PullRequestsPane } from "./PullRequests"
 import { MESSAGE_BLOCK, MessageActions } from "./MessageActions"
 import type { SelectionTaskSource } from "../lib/selectionTask"
 import { DismissButton, Modal } from "./Modal"
@@ -220,10 +221,35 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
   const cost = useMemo(() => captainSpend(project, lastActive, busy), [project, lastActive, busy])
   const runs = useMemo<ChatRunsScope>(() => ({ kind: "captain", projectId: project.id }), [project.id])
 
+  // The header's PR button opens the project's Pull requests in the thread's place: one or the other shows beside the
+  // chat, so opening a thread closes them. Closing them puts focus back on the button.
+  const [prsOpen, setPrsOpen] = useState(false)
+  const prButton = useRef<HTMLButtonElement>(null)
+  const openThreadId = useOpenThread(project.id)?.id ?? null
+  useEffect(() => {
+    if (openThreadId) setPrsOpen(false)
+  }, [openThreadId])
+  useEffect(() => setPrsOpen(false), [project.id])
+  const prs = useMemo<PrsToggle>(
+    () => ({
+      open: prsOpen,
+      ref: prButton,
+      toggle: () => {
+        if (!prsOpen) closeThread(project.id)
+        setPrsOpen(!prsOpen)
+      },
+    }),
+    [prsOpen, project.id],
+  )
+  const closePrs = useCallback(() => {
+    setPrsOpen(false)
+    prButton.current?.focus({ preventScroll: true })
+  }, [])
+
   return (
     <ThreadChatProvider value={project.id}>
       {/* A side panel's header is outside the section: Back and Pin/Close go by the centre's `coord`, not this chat's own. */}
-      {!centre && <PanelCaptainHeader project={project} state={state.data} lastActive={lastActive} onClose={onClose} backLabel={backLabel} />}
+      {!centre && <PanelCaptainHeader project={project} state={state.data} lastActive={lastActive} onClose={onClose} backLabel={backLabel} prs={prs} />}
       <section
         ref={panel}
         data-testid="captain-chat"
@@ -232,7 +258,7 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
         className={centre ? "@container/coord relative flex h-full min-w-0 bg-zinc-950" : "@container/coord relative flex min-h-0 min-w-0 flex-1 bg-zinc-950"}
       >
         <div className="relative flex min-w-0 flex-1 flex-col">
-          {centre && <CentreCaptainHeader project={project} state={state.data} lastActive={lastActive} />}
+          {centre && <CentreCaptainHeader project={project} state={state.data} lastActive={lastActive} prs={prs} />}
           {state.data?.error && (
             <div role="alert" className="flex items-start gap-2 border-b border-red-900/50 bg-red-950/30 px-4 py-2 text-xs text-red-300">
               <LineIcon icon={AlertTriangle} className="h-3.5 w-3.5" />
@@ -325,6 +351,7 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
             />
           )}
         </div>
+        {prsOpen && <PullRequestsPane projectId={project.id} onClose={closePrs} headerClassName={centre ? "min-h-14" : "min-h-12"} />}
         <SideThreadPane chat={project.id} panel={side} headerClassName={centre ? "min-h-14" : undefined} />
       </section>
     </ThreadChatProvider>
@@ -730,9 +757,9 @@ function CaptainName({ name }: { name: string }) {
  * The centre's header for a Captain, laid out like the Coordinator's (ChatPanel): on a phone the sidebar's menu
  * button and the Coordinator's crumb, then its icon in its project's colour (it pulses while the Captain works: no
  * status word) and its name (where the sidebar is a column, the name opens the chat switcher; on a phone ☰ switches),
- * and on a phone 🔍; its ⋯ menu as in the panel.
+ * and on a phone 🔍; the PR button (its open PRs, which open beside the chat) and its ⋯ menu as in the panel.
  */
-function CentreCaptainHeader({ project, state, lastActive }: { project: Project; state: CaptainState | undefined; lastActive: number | null }) {
+function CentreCaptainHeader({ project, state, lastActive, prs }: { project: Project; state: CaptainState | undefined; lastActive: number | null; prs: PrsToggle }) {
   const { model, meter } = useCaptainMeter(state)
   const sidebarInline = useMinWidth(SIDEBAR_INLINE)
   const color = useTiles().colors.get(project.id)
@@ -750,9 +777,9 @@ function CentreCaptainHeader({ project, state, lastActive }: { project: Project;
       <header className="@container chat-column flex min-h-14 flex-col justify-center border-b border-zinc-900 pt-[env(safe-area-inset-top)] sm:overflow-hidden sm:pt-[max(0.5rem,env(safe-area-inset-top))] [&_button]:min-h-11 [&_button]:min-w-11">
         <div className="flex min-w-0 items-center gap-2">
           {!sidebarInline && <SidebarMenuButton />}
-          {/* On a phone, the Coordinator is one tap up from here (TreeNav.tsx). Under 280px (a 320px phone at 125% zoom)
-              the crumb gives its room to the project's name; ☰ still reaches the Coordinator. */}
-          {!sidebarInline && <CoordinatorCrumb className="@max-[17.5rem]:hidden" />}
+          {/* On a phone, the Coordinator is one tap up from here (TreeNav.tsx). Under 320px (a 320px phone, which the PR
+              button leaves too little room) the crumb gives its room to the project's name; ☰ still reaches the Coordinator. */}
+          {!sidebarInline && <CoordinatorCrumb className="@max-[20rem]:hidden" />}
           <AgentIcon busy={Boolean(state?.busy)} compacting={Boolean(state?.compacting)} error={Boolean(state?.error)} color={color} projectId={project.id} announce={false} />
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <ChatName current={project.id} onPick={pick}>
@@ -766,6 +793,7 @@ function CentreCaptainHeader({ project, state, lastActive }: { project: Project;
           {/* Context readings stay out of the header, as in the Coordinator's: the meter is in ⋯, which shows the percentage when it's nearly full. */}
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {!sidebarInline && <SearchButton />}
+            <PullRequestsButton ref={prs.ref} projectId={project.id} open={prs.open} onToggle={prs.toggle} />
             <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} busy={Boolean(state?.busy)} />
             <ChatControls name={`the ${project.name} Captain`} />
           </div>
@@ -775,14 +803,21 @@ function CentreCaptainHeader({ project, state, lastActive }: { project: Project;
   )
 }
 
+/** The header's PR button and the Pull requests column it opens (PullRequests.tsx). */
+interface PrsToggle {
+  open: boolean
+  ref: React.RefObject<HTMLButtonElement | null>
+  toggle: () => void
+}
+
 /**
  * A side panel's one header, which is the panel's too (OverlayHost.tsx draws none over it): Back where the panel is a
  * sheet, the Captain's icon (which says its state), "<project> Captain" (it opens the chat switcher: the Coordinator,
- * then every project's Captain), ⋯ (model, last active and the context meter; it shows the percentage when the context
+ * then every project's Captain), the PR button (its open PRs; it opens Pull requests beside the chat), ⋯ (model, last active and the context meter; it shows the percentage when the context
  * is nearly full), then Pin and Close beside the chat. A task's panel header's height and column (TaskHeader.tsx), so
  * the two line up.
  */
-function PanelCaptainHeader({ project, state, lastActive, onClose, backLabel }: { project: Project; state: CaptainState | undefined; lastActive: number | null; onClose?: () => void; backLabel?: string }) {
+function PanelCaptainHeader({ project, state, lastActive, onClose, backLabel, prs }: { project: Project; state: CaptainState | undefined; lastActive: number | null; onClose?: () => void; backLabel?: string; prs: PrsToggle }) {
   const { model, meter } = useCaptainMeter(state)
   const color = useTiles().colors.get(project.id)
   const imageMark = useCaptainMark(project.id).kind === "image"
@@ -800,6 +835,7 @@ function PanelCaptainHeader({ project, state, lastActive, onClose, backLabel }: 
           </ChatSwitcher>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          <PullRequestsButton ref={prs.ref} projectId={project.id} open={prs.open} onToggle={prs.toggle} />
           <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} busy={Boolean(state?.busy)} />
           <PanelControls name={`${project.name} Captain`} />
         </div>
