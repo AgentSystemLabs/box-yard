@@ -777,9 +777,9 @@ function CentreCaptainHeader({ project, state, lastActive, prs }: { project: Pro
       <header className="@container chat-column flex min-h-14 flex-col justify-center border-b border-zinc-900 pt-[env(safe-area-inset-top)] sm:overflow-hidden sm:pt-[max(0.5rem,env(safe-area-inset-top))] [&_button]:min-h-11 [&_button]:min-w-11">
         <div className="flex min-w-0 items-center gap-2">
           {!sidebarInline && <SidebarMenuButton />}
-          {/* On a phone, the Coordinator is one tap up from here (TreeNav.tsx). Under 280px (a 320px phone at 125% zoom)
-              the crumb gives its room to the project's name; ☰ still reaches the Coordinator. */}
-          {!sidebarInline && <CoordinatorCrumb className="@max-[17.5rem]:hidden" />}
+          {/* On a phone, the Coordinator is one tap up from here (TreeNav.tsx). Under 320px (a 320px phone, which the PR
+              button leaves too little room) the crumb gives its room to the project's name; ☰ still reaches the Coordinator. */}
+          {!sidebarInline && <CoordinatorCrumb className="@max-[20rem]:hidden" />}
           <AgentIcon busy={Boolean(state?.busy)} compacting={Boolean(state?.compacting)} error={Boolean(state?.error)} color={color} projectId={project.id} announce={false} />
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <ChatName current={project.id} onPick={pick}>
