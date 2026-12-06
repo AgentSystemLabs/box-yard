@@ -51,7 +51,6 @@ import { modelLabel } from "../../../shared/usageLedger"
 import { COMPOSER_FOOTER, Composer, type ComposerExtra, type ComposerHandle } from "./Composer"
 import { DockComposer } from "./DockComposer"
 import { ComposerIcon } from "./ChatIcons"
-import { PullRequestsButton, PullRequestsMenuItem } from "./PullRequests"
 import { SidebarMenuButton } from "./Sidebar"
 import { CoordinatorCrumb } from "./TreeNav"
 import { ProjectAvatar } from "./TaskIcon"
@@ -300,7 +299,6 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
               stop={stop}
               cost={cost}
               runTargetsProject={project.id}
-              pullRequests
               className="chat-column overflow-hidden"
             />
           ) : (
@@ -316,14 +314,10 @@ function CaptainChat({ project, scrollKey, centre, panel: side, onClose, backLab
               historyKey={`captain:${project.id}`}
               stop={stop}
               cost={cost}
-              // As the centre's box (DockComposer.tsx): the Captain's icon in its project's colour, and this project's
-              // pull requests (the centre may show another chat's).
+              // As the centre's box (DockComposer.tsx): the Captain's icon in its project's colour.
               target={<ComposerIcon kind="captain" label={`Messaging ${target.label}`} color={color} projectId={project.id} />}
               runTargets
               runTargetsProject={project.id}
-              tools={<PullRequestsButton projectId={project.id} />}
-              toolsMenu={<PullRequestsMenuItem projectId={project.id} />}
-              toolSlots={1.25}
             />
           )}
         </div>
