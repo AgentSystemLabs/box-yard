@@ -1,29 +1,32 @@
 // What a thread runs on: its harness, model and effort, a chip on its box's row (ThreadView in SideThread.tsx). The
-// chip names the model and effort the next answer runs on; a press opens the same sheet as the chats' Harness button
-// (PickerSheet): Default (Settings › Quick questions), or a harness › its model › its effort. A thread not started
+// chip names the model and effort the next answer runs on; a press opens the same sheet as the chats' readouts
+// (ChatRuns.tsx, PickerSheet): Default (Settings › Quick questions), or a harness › its model › its effort. A thread not started
 // yet keeps the pick on its draft; a started one saves it (POST /api/threads/:id/picks), and its next answer runs
 // there, with what was said so far. Only the harnesses a chat can run on (Claude Code, Codex) that are installed and
 // logged in on Box Yard's computer are offered.
 import { useId, useMemo, useState, type Ref } from "react"
-import { Asterisk, ChevronRight, SquareTerminal, Undo2, type LucideIcon } from "lucide-react"
+import { Asterisk, ChevronRight, MousePointer2, SquareTerminal, Undo2, type LucideIcon } from "lucide-react"
 import { PickerSheet, Marked } from "./PickerSheet"
 import { ComposerMenuItem, useCloseMore, useToolFold, useToolLabel } from "./ComposerMenu"
 import { Loading } from "./Loading"
 import { cx } from "./ui"
-import { useCodexModels, useHarnessTargets, useModelCatalog, useModels } from "../lib/queries"
+import { useCodexModels, useCursorModels, useHarnessTargets, useModelCatalog, useModels } from "../lib/queries"
 import { useThreadDefaults, type ThreadChat } from "../lib/threads"
 import { harnessModelTargets } from "../../../shared/harnessPicks"
 import { filterRunTargets, type RunTarget } from "../../../shared/runTargets"
 import { searchRunTargets, searchWords } from "../../../shared/runTargetSearch"
-import { AGENT_CLI_SHORT, CODEX_MODELS, type ManagerCli } from "../../../shared/agentCli"
+import { AGENT_CLI_SHORT, CODEX_MODELS, isManagerCli, type AgentCli, type ManagerCli } from "../../../shared/agentCli"
 import { EFFORT_LABEL, claudeIdLabel, findModel } from "../../../shared/models"
 import { inMenu, labelFrom, onRow } from "../lib/composerRow"
+import { useManagers } from "../lib/plugins"
 import { THIS_COMPUTER } from "../../../shared/machines"
+import type { HarnessDefaults } from "../../../shared/harnessDefaults"
 import type { Effort, ThreadPicks, ThreadRuns } from "../../../shared/types"
 
-const ICON: Record<ManagerCli, LucideIcon> = { claude: Asterisk, codex: SquareTerminal }
-const CHAT_CLIS: readonly string[] = ["claude", "codex"]
-const NO_DEFAULTS = {
+/** Each harness's glyph, as the composer's pickers draw it (RunTargetMenu.tsx). */
+export const HARNESS_ICON: Record<AgentCli, LucideIcon> = { claude: Asterisk, codex: SquareTerminal, cursor: MousePointer2, opencode: SquareTerminal }
+const ICON = HARNESS_ICON
+const NO_DEFAULTS: HarnessDefaults = {
   claude: { model: "", effort: null },
   codex: { model: "", effort: null },
   cursor: { model: "", effort: null },
@@ -38,18 +41,24 @@ export const PICKER_SLOTS = { slots: 1, labelled: 128 / 44 }
 const CHIP =
   "relative inline-flex h-8 max-w-44 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-xs whitespace-nowrap text-zinc-400 hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-yard-500/40 focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-2.5"
 
-/** A model's short name: "Haiku 4.5", "GPT-5.5", or the id itself. */
-function useModelName() {
+/** A model's short name: "Haiku 4.5", "GPT-5.5", or the id itself (Cursor's and OpenCode's ids are their names). */
+export function useModelName() {
   const claude = useModels()
-  return (cli: ManagerCli, id: string | null) => {
+  return (cli: AgentCli, id: string | null) => {
     if (!id) return "Default"
     if (cli === "codex") return CODEX_MODELS.find((m) => m.id === id)?.label ?? id
+    if (cli !== "claude") return id
     return findModel(claude, id)?.label ?? claudeIdLabel(id) ?? id
   }
 }
 
+/** A harness, model and effort, as a thread's, a chat's or a task's next turn runs. */
+export type RunsOn = { harness: AgentCli; model: string | null; effort: string }
+/** Picks of any harness: a thread's and a chat's are Claude Code or Codex, a task's any of them. */
+export type AnyPicks = { harness?: AgentCli | null; model?: string | null; effort?: Effort | null }
+
 /** What the chip says: the model and effort the next answer runs on. */
-export function runsWords(runs: ThreadRuns, name: (cli: ManagerCli, id: string | null) => string) {
+export function runsWords(runs: RunsOn, name: (cli: AgentCli, id: string | null) => string) {
   const effort = EFFORT_LABEL[runs.effort as Effort]
   return [name(runs.harness, runs.model), effort].filter(Boolean).join(" · ")
 }
@@ -94,7 +103,7 @@ export function ThreadPicker({ chat, tool, picks, runs, onOpen, buttonRef }: { c
   )
 }
 
-const isPicked = (picks: ThreadPicks) => Boolean(picks.harness || picks.model || picks.effort)
+export const isPicked = (picks: AnyPicks) => Boolean(picks.harness || picks.model || picks.effort)
 
 /** What the sheet shows as now: the thread's picks over the chat's defaults. */
 export function useThreadRuns(chat: ThreadChat, picks: ThreadPicks, runs?: ThreadRuns) {
@@ -122,27 +131,55 @@ export function ThreadPickerLine({ chat, tool, picks, runs, onOpen }: { chat: Th
   )
 }
 
+/** What else the sheet can be for than a thread's picks (a chat's own, a task's): ChatRuns.tsx. */
+export interface PickerOptions {
+  /** The harnesses it lists, already filtered to the ones the owner added (lib/plugins.ts). Default: a chat's (useManagers). */
+  clis?: readonly AgentCli[]
+  /** Its breadcrumb's first word: "Thread runs on". */
+  heading?: string
+  /** What its Default row follows: "Settings › Quick questions". */
+  defaultDetail?: string
+  /** Where the harnesses' availability is checked: Box Yard's own computer by default. */
+  where?: { projectId: string | null; runsOn: string | null }
+  /** Settings' saved model and effort per harness, said under each harness's Default model row; none by default. */
+  defaults?: HarnessDefaults
+  /** Why a row can't be picked now (a task mid-turn can't move to another harness), or null. */
+  blocked?: (t: RunTarget) => string | null
+}
+
 /**
  * The sheet: Default, then each harness, its models, and a model's efforts. Search finds any level at once ("opus
- * high"). A pick closes it.
+ * high"). A pick closes it. A thread's by default; `options` make it a chat's or a task's (ChatRuns.tsx).
  */
-export function PickerPanel({ chat, picks, now, onPick, onClose, returnFocus }: { chat: ThreadChat; picks: ThreadPicks; now: ThreadRuns | null; onPick: (picks: ThreadPicks) => void; onClose: () => void; returnFocus: () => HTMLElement | null }) {
+export function PickerPanel({ picks, now, onPick, onClose, returnFocus, options: o = {} }: { chat?: ThreadChat; picks: AnyPicks; now: RunsOn | null; onPick: (picks: AnyPicks) => void; onClose: () => void; returnFocus: () => HTMLElement | null; options?: PickerOptions }) {
   const id = useId()
   const [level, setLevel] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   const [active, setActive] = useState(0)
+  // A list the caller builds each render (useHarnesses): the same harnesses keep the same rows.
+  // A thread's: Claude Code and Codex, as far as the owner added them (Settings › Plugins).
+  const managers = useManagers(isManagerCli(picks.harness) ? picks.harness : null)
+  const clisKey = (o.clis ?? managers).join()
+  const clis = useMemo(() => clisKey.split(",") as AgentCli[], [clisKey])
   // Threads run on Box Yard's own computer, as the chats do.
-  const harnesses = useHarnessTargets(null, THIS_COMPUTER, true, "focus")
+  const harnesses = useHarnessTargets(o.where?.projectId ?? null, o.where ? o.where.runsOn : THIS_COMPUTER, true, "focus")
   const claude = useModelCatalog()
   const codex = useCodexModels()
+  const cursor = useCursorModels(clis.includes("cursor"))
   const name = useModelName()
+  const saved = o.defaults
+  const blocked = o.blocked
   const all = useMemo(() => {
-    const available = harnesses.data?.filter((h) => CHAT_CLIS.includes(h.value))
+    const available = harnesses.data?.filter((h) => clis.includes(h.value as AgentCli))
     if (!available) return null
-    return harnessModelTargets(available, { defaults: NO_DEFAULTS, claude: claude.data?.models, codex: codex.data?.models, cursor: [] }).map((t) =>
-      t.under ? { ...t, detail: t.effort ? null : t.hint ?? null, defaultLabel: t.defaultLabel && "Default effort" } : { ...t, detail: null, defaultLabel: "Default model" },
-    )
-  }, [harnesses.data, claude.data?.models, codex.data?.models])
+    return harnessModelTargets(available, { defaults: saved ?? NO_DEFAULTS, claude: claude.data?.models, codex: codex.data?.models, cursor: cursor.data?.models ?? [] }).map((t) => {
+      const row = t.under
+        ? { ...t, detail: t.effort ? null : t.hint ?? null, defaultLabel: t.defaultLabel && "Default effort" }
+        : { ...t, detail: saved ? t.detail : null, defaultLabel: "Default model" }
+      const why = blocked?.(row) ?? null
+      return why ? { ...row, disabled: why } : row
+    })
+  }, [harnesses.data, clis, saved, blocked, claude.data?.models, codex.data?.models, cursor.data?.models])
   const parent = level ? all?.find((t) => t.token === level) : undefined
   const words = useMemo(() => searchWords(query), [query])
   const options = useMemo<RunTarget[]>(() => {
@@ -150,9 +187,9 @@ export function PickerPanel({ chat, picks, now, onPick, onClose, returnFocus }: 
     if (words.length) return searchRunTargets(all, query, parent)
     const rows = filterRunTargets(all, level ?? "")
     if (level) return rows
-    const base: RunTarget = { token: DEFAULT_TOKEN, value: DEFAULT_TOKEN, kind: "harness", label: "Default", detail: "Settings › Quick questions", disabled: null }
+    const base: RunTarget = { token: DEFAULT_TOKEN, value: DEFAULT_TOKEN, kind: "harness", label: "Default", detail: o.defaultDetail ?? "Settings › Quick questions", disabled: null }
     return [base, ...rows]
-  }, [all, words.length, query, parent, level])
+  }, [all, words.length, query, parent, level, o.defaultDetail])
   const opens = (t: RunTarget) => t.token !== level && t.token !== DEFAULT_TOKEN && Boolean(all?.some((x) => x.under === t.token))
   const isOn = (t: RunTarget) =>
     t.token === DEFAULT_TOKEN
@@ -166,9 +203,9 @@ export function PickerPanel({ chat, picks, now, onPick, onClose, returnFocus }: 
   const pick = (t: RunTarget) => {
     if (t.token === DEFAULT_TOKEN) return onPick({ harness: null, model: null, effort: null })
     if (opens(t) && !words.length) return go(t.token)
-    onPick({ harness: t.value as ManagerCli, model: t.model ?? null, effort: t.effort ?? null })
+    onPick({ harness: t.value as AgentCli, model: t.model ?? null, effort: t.effort ?? null })
   }
-  const trail = ["Thread runs on", ...(parent ? [parent.under ? (parent.menuLabel ?? parent.label) : parent.label] : [])]
+  const trail = [o.heading ?? "Thread runs on", ...(parent ? [parent.under ? (parent.menuLabel ?? parent.label) : parent.label] : [])]
   const up = parent ? () => go(parent.under ?? null) : undefined
   return (
     <PickerSheet
@@ -204,7 +241,7 @@ export function PickerPanel({ chat, picks, now, onPick, onClose, returnFocus }: 
 }
 
 function PickRow({ t, on, picked, opens, words, own }: { t: RunTarget; on: boolean; picked: boolean; opens: boolean; words: string[]; own: boolean }) {
-  const Icon = t.token === DEFAULT_TOKEN ? Undo2 : (ICON[t.value as ManagerCli] ?? Asterisk)
+  const Icon = t.token === DEFAULT_TOKEN ? Undo2 : (ICON[t.value as AgentCli] ?? Asterisk)
   const title = own ? (t.defaultLabel ?? t.label) : words.length ? t.label : (t.menuLabel ?? t.label)
   const second = t.disabled ?? t.detail
   return (

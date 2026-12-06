@@ -1,5 +1,6 @@
 // The task page's composer, which can send a message to the project's Captain instead of the task's agent
 // (lib/captainForward.ts), and the two thread lines that follow: "→ Captain" and the Captain's reply.
+import type { ChatRunsScope } from "./ChatRuns"
 import { memo, useCallback, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import { ListPlus, MessageCircleQuestion, X } from "lucide-react"
@@ -95,6 +96,8 @@ export const TaskComposer = memo(function TaskComposer({
     () => ({ kind: "task", id: task.id, title: task.title, version: `${task.claudeCostUsd}:${task.claudeTokens}`, costUsd: task.claudeCostUsd }),
     [task.id, task.title, task.claudeCostUsd, task.claudeTokens],
   )
+  // What its agent runs on next, before the cost (ChatRuns.tsx): a press changes it for this task.
+  const runs = useMemo<ChatRunsScope>(() => ({ kind: "task", task }), [task])
   const queues = running && !toCaptain
   // The chips give way when the row is too narrow for them (lib/composerRow.ts), one at a time and in the row's order
   // from its end: Captain loses its label, then folds into the box's More menu; then Thread does the same.
@@ -183,6 +186,7 @@ export const TaskComposer = memo(function TaskComposer({
       hint={hint}
       stop={stop}
       cost={cost}
+      runs={runs}
       // While the agent works, a message to it waits for the turn's end.
       sendLabel={queues ? "Queue message" : undefined}
       sendIcon={queues ? ListPlus : undefined}
