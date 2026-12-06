@@ -33,9 +33,6 @@ export type ComposerExtra = ChatPicks
 export interface ComposerHandle {
   /** Replace the draft with `text` and focus the box, selecting `select` (e.g. a placeholder) if it's in the text. */
   fill(text: string, select?: string): void
-  /** Send the draft as Enter would (a hint's one-tap "send it there" after the parent switched its target). */
-  submit(): void
-  clearSendTo(): void
 }
 
 /**
@@ -55,8 +52,7 @@ const TEXT = `px-3 pb-1 ${TEXT_TOP} ${LINE}`
 
 /**
  * A button on the row: 44px (a finger's size) below 32rem, where lib/composerRow.ts counts it as one slot; a mouse gets
- * 32px from there (the min-* undo Button's own 44px floor, which only a wide window lifts). Tools passed in (Pull
- * requests) match it.
+ * 32px from there (the min-* undo Button's own 44px floor, which only a wide window lifts). Tools passed in match it.
  */
 const TOOL =
   "h-11 w-11 shrink-0 !p-0 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:min-h-0 pointer-fine:@min-[32rem]/composer:w-8 pointer-fine:@min-[32rem]/composer:min-w-0"
@@ -110,11 +106,9 @@ export function Composer({
   stop = null,
   sendLabel: sendName = "Send",
   sendIcon = Send,
-  onDestinationPick,
   cost = null,
   runs = null,
 }: {
-  onDestinationPick?: () => void
   onSubmit: (text: string, attachments: Attachment[], extra?: ComposerExtra) => void | Promise<unknown>
   placeholder: string
   /** The text field's name to a screen reader: whom it messages. The placeholder changes with the chat's state, so it's no name. */
@@ -134,7 +128,7 @@ export function Composer({
   draftKey?: string
   /** false: text only (a side thread): no attach button, and pasted or dropped files are left alone. */
   files?: boolean
-  /** Controls after the mic. */
+  /** Controls at the end of the row's left-hand buttons, after the pick buttons. */
   tools?: ReactNode
   /**
    * The same tools as More menu lines (ComposerMenuItem). With it, the tools fold into the menu when the box is too
@@ -205,7 +199,7 @@ export function Composer({
   const picker = useRef<HTMLInputElement>(null)
   const maxMb = useSettings().data?.maxUploadMb ?? 20
   const boxRef = useRef<HTMLDivElement>(null)
-  const sendTo = useSendTo({ enabled: /^(coordinator$|captain:|task:)/.test(key), draftKey: key, value, setValue, input, onPick: onDestinationPick })
+  const sendTo = useSendTo({ enabled: /^(coordinator$|captain:|task:)/.test(key), draftKey: key, value, setValue, input })
   const picks = useChatPicks({ enabled: runTargets, projectId: runTargetsProject, value, setValue, input })
   const github = useGithubReferences({ projectId: githubProject ?? picks.picked.project?.value ?? null, draftKey: key, value, setValue, input, blocked: picks.open || sendTo.open })
   // The "%project", "@runner" and "!harness" words the lists name. While there's one, the textarea's text is
@@ -238,7 +232,7 @@ export function Composer({
   }, { stop: Boolean(stop) })
   // The same list until a width changes: the tools that read it don't render again on every key.
   const toolFolds = useMemo(() => ({ tool: fold.tool, label: fold.label }), [fold.tool.join(), fold.label.join()])
-  // The tool beside the mic is the last one to fold.
+  // The first tool is the last one to fold.
   const firstTool = toolFolds.tool[0] ?? null
 
   // Uploads run in the draft store, so they finish (or fail, with Retry) while the box is away.
@@ -427,8 +421,6 @@ export function Composer({
     send: () => submitRef.current(),
   })
 
-  const clearSendTo = useRef(sendTo.clear)
-  clearSendTo.current = sendTo.clear
   useImperativeHandle(
     handleRef,
     () => ({
@@ -441,8 +433,6 @@ export function Composer({
         if (at >= 0) el.setSelectionRange(at, at + select!.length)
         else el.setSelectionRange(text.length, text.length)
       },
-      submit: () => submitRef.current(),
-      clearSendTo: () => clearSendTo.current(false),
     }),
     [],
   )
@@ -677,7 +667,6 @@ export function Composer({
                 <PickButtons picks={picks} className={TOOL} />
               </span>
             )}
-            <MicButton machine={dictation} touch={touch} onFocusInput={focusInput} />
             {/* A mouse's chips are drawn smaller than their slot, so they keep their gap. */}
             {tools && (
               <span className={cx("flex shrink-0 items-center gap-1 pointer-coarse:gap-0 empty:hidden", toolsMenu ? onRow(firstTool) : null)}>
@@ -690,7 +679,7 @@ export function Composer({
           <div className="ml-auto flex shrink-0 items-center">
             {runs && <ChatRunsButton scope={runs} view={runsView} widths={fold.runs} />}
             {cost && <SessionCostButton scope={cost} view={costView} />}
-            {/* Stop stands apart from Send, so a thumb doesn't take one for the other. */}
+            {/* Stop stands apart from Mic and Send, so a thumb doesn't take one for the other. */}
             <div className={cx("flex shrink-0 items-center", stop ? "gap-2" : "gap-1")}>
               {showExpand && (
                 <Button
@@ -715,10 +704,15 @@ export function Composer({
                   <Square className="h-3.5 w-3.5 fill-current text-red-300" aria-hidden />
                 </Button>
               )}
-              {/* With nothing to send it's a plain gray button, not a dimmed gold one; it turns gold once there is. Beside Stop it has no tile, so Stop is the row's one filled button. The fill comes at once: faded in from no tile, the first letter of a draft showed a pale one. */}
-              <Button type="submit" variant="primary" size="sm" className={cx(TOOL, "transition-none! disabled:text-zinc-500! disabled:opacity-100!", stop ? "disabled:bg-transparent!" : "disabled:bg-zinc-800!")} disabled={!canSend} title={sendLabel} aria-label={sendLabel} onClick={focusInput}>
-                <SendIcon className="h-4 w-4" aria-hidden />
-              </Button>
+              {/* Push-to-talk sits right before Send, edge to edge with it as the row's other 44px buttons are
+                  (lib/composerRow.ts counts no gap between them). Neither folds. */}
+              <span className={cx("flex shrink-0 items-center", TOOL_GAP)}>
+                <MicButton machine={dictation} touch={touch} onFocusInput={focusInput} />
+                {/* With nothing to send it's a plain gray button, not a dimmed gold one; it turns gold once there is. Beside Stop it has no tile, so Stop is the row's one filled button. The fill comes at once: faded in from no tile, the first letter of a draft showed a pale one. */}
+                <Button type="submit" variant="primary" size="sm" className={cx(TOOL, "transition-none! disabled:text-zinc-500! disabled:opacity-100!", stop ? "disabled:bg-transparent!" : "disabled:bg-zinc-800!")} disabled={!canSend} title={sendLabel} aria-label={sendLabel} onClick={focusInput}>
+                  <SendIcon className="h-4 w-4" aria-hidden />
+                </Button>
+              </span>
             </div>
           </div>
         </div>
