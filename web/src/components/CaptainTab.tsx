@@ -15,6 +15,7 @@ import {
   Clock,
   Cpu,
   Gauge,
+  Info,
   MoreHorizontal,
   Reply,
   Settings,
@@ -66,7 +67,7 @@ import { StickyScroll, createJumpStore, type StickyScrollHandle } from "./Sticky
 import { SelectionToTask } from "./SelectionToTask"
 import { SideThreadPane, ThreadChatProvider, ThreadMarkers, useReplyTo } from "./SideThread"
 import { PullRequestsButton, PullRequestsPane } from "./PullRequests"
-import { MESSAGE_BLOCK, MessageActions } from "./MessageActions"
+import { MESSAGE_BLOCK, MessageActions, MessageMenu, type MenuItem } from "./MessageActions"
 import type { SelectionTaskSource } from "../lib/selectionTask"
 import { DismissButton, Modal } from "./Modal"
 import { PREVIEW_GROUP } from "./FileLink"
@@ -75,7 +76,7 @@ import { CHAT_COLUMN, menuItem } from "./TaskHeader"
 import { useOpenProjectSettings } from "../lib/projectSettings"
 import { ChatName, ChatSwitcher } from "./ChatSwitcher"
 import { SearchButton } from "./CommandPalette"
-import { ChatControls, PanelControls } from "./ColumnControls"
+import { ChatControls, PanelControls, PIN_PROBE, pinItem, pinShown, useChatPin, usePanelPin, type ColumnPin } from "./ColumnControls"
 import { useOpenSettings } from "./SettingsHost"
 import { EmptyCaptain } from "./EmptyCaptain"
 import { focusComposer, useComposerFocus } from "../lib/chatSwitch"
@@ -761,6 +762,7 @@ function CaptainName({ name }: { name: string }) {
  */
 function CentreCaptainHeader({ project, state, lastActive, prs }: { project: Project; state: CaptainState | undefined; lastActive: number | null; prs: PrsToggle }) {
   const { model, meter } = useCaptainMeter(state)
+  const chatPin = useChatPin()
   const sidebarInline = useMinWidth(SIDEBAR_INLINE)
   const color = useTiles().colors.get(project.id)
   // Its icon is the project's image when it has one and picks no icon: the name doesn't show it a second time.
@@ -794,8 +796,8 @@ function CentreCaptainHeader({ project, state, lastActive, prs }: { project: Pro
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {!sidebarInline && <SearchButton />}
             <PullRequestsButton ref={prs.ref} projectId={project.id} open={prs.open} onToggle={prs.toggle} />
-            <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} busy={Boolean(state?.busy)} />
-            <ChatControls name={`the ${project.name} Captain`} />
+            <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} busy={Boolean(state?.busy)} pin={chatPin} />
+            <ChatControls name={`the ${project.name} Captain`} pin={false} />
           </div>
         </div>
       </header>
@@ -819,6 +821,7 @@ interface PrsToggle {
  */
 function PanelCaptainHeader({ project, state, lastActive, onClose, backLabel, prs }: { project: Project; state: CaptainState | undefined; lastActive: number | null; onClose?: () => void; backLabel?: string; prs: PrsToggle }) {
   const { model, meter } = useCaptainMeter(state)
+  const panelPin = usePanelPin()
   const color = useTiles().colors.get(project.id)
   const imageMark = useCaptainMark(project.id).kind === "image"
   return (
@@ -836,8 +839,8 @@ function PanelCaptainHeader({ project, state, lastActive, onClose, backLabel, pr
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <PullRequestsButton ref={prs.ref} projectId={project.id} open={prs.open} onToggle={prs.toggle} />
-          <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} busy={Boolean(state?.busy)} />
-          <PanelControls name={`${project.name} Captain`} />
+          <CaptainMenu project={project} meter={meter} model={model} lastActive={lastActive} busy={Boolean(state?.busy)} pin={panelPin} />
+          <PanelControls name={`${project.name} Captain`} pin={false} />
         </div>
       </div>
     </header>
@@ -886,14 +889,18 @@ const captainSpend = (project: Project, lastActive: number | null, busy: boolean
 })
 
 /**
- * ⋯: the Captain's model (it opens Settings, where every Captain's is picked), last activity and context, then its
- * cost breakdown (not worth a header button of its own), Project settings and compaction history. The header has no meter: with auto-compact off (a `meter`), from where the
- * sheet's bar changes colour the button shows the percentage beside ⋯ in the bar's tone, and its name and tooltip say
- * it. A sheet like the task header's ⓘ (a Modal portalled to the body), so the header's overflow can't clip it.
+ * ⋯: a menu (MessageMenu, as the task header's ⋯): Details… (the Captain's model, which opens Settings where every
+ * Captain's is picked, its last activity and its context, in a sheet), Project settings, its Cost breakdown (not worth
+ * a header button of its own), its compaction history, and Pin. The header has no meter: with auto-compact off (a
+ * `meter`), from where the details' bar changes colour the button shows the percentage beside ⋯ in the bar's tone,
+ * and its name, its tooltip and the Details row say it. `pin`: the column's (the centre chat's or the panel's).
  */
-function CaptainMenu({ project, meter, model, lastActive, busy }: { project: Project; meter: MeterProps | null; model: string | null; lastActive: number | null; busy: boolean }) {
-  const [open, setOpen] = useState(false)
+function CaptainMenu({ project, meter, model, lastActive, busy, pin }: { project: Project; meter: MeterProps | null; model: string | null; lastActive: number | null; busy: boolean; pin: ColumnPin | null }) {
+  const [menu, setMenu] = useState(false)
+  const [details, setDetails] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const probe = useRef<HTMLSpanElement>(null)
+  const [pinRoom, setPinRoom] = useState(false)
   const openProjectSettings = useOpenProjectSettings()
   const openSettings = useOpenSettings()
   const [history, setHistory] = useState(false)
@@ -905,10 +912,25 @@ function CaptainMenu({ project, meter, model, lastActive, busy }: { project: Pro
   const pct = meter ? contextPct(meter.tokens, meter.window) : null
   const cue = pct !== null && pct >= CONTEXT_WARN_PCT
   const tone = cue ? contextTone(pct).text : undefined
-  // What opens next takes ⋯ as the place focus returns to, not the row that's about to go.
+  const items = [
+    facts && { icon: Info, label: "Details…", hint: cue ? `Context ${pct}% used` : "Model, context and last activity", dialog: true, run: () => setDetails(true), testId: "captain-details" },
+    { icon: Settings, label: "Project settings", run: () => openProjectSettings(project.id), testId: "captain-project-settings" },
+    { icon: CircleDollarSign, label: "Cost breakdown", dialog: true, run: () => setSpend(true), testId: "captain-spend" },
+    {
+      icon: Archive,
+      label: count === 0 ? "No compactions yet" : "Compaction history",
+      disabled: count === 0,
+      dialog: true,
+      run: () => setHistory(true),
+      badge: count > 0 ? <span className="rounded-full bg-zinc-800 px-1.5 text-[11px] text-zinc-400 tabular-nums">{count}</span> : undefined,
+      testId: "captain-compactions",
+    },
+    pinItem(pin, pinRoom, "Captain", { divider: true }),
+  ].filter(Boolean) as MenuItem[]
+  // The model's row opens Settings: ⋯ takes focus first, so it's where focus returns, not the row that's about to go.
   const then = (next: () => void) => () => {
     trigger.current?.focus()
-    setOpen(false)
+    setDetails(false)
     next()
   }
   return (
@@ -921,84 +943,66 @@ function CaptainMenu({ project, meter, model, lastActive, busy }: { project: Pro
         aria-label={`${project.name} Captain menu${cue ? `, context ${pct}% used` : ""}`}
         title={cue ? `Context ${pct}% used` : "More"}
         data-context-cue={cue || undefined}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={menu}
+        data-testid="captain-menu"
+        onClick={() => {
+          setPinRoom(pinShown(probe.current))
+          setMenu(!menu)
+        }}
       >
         {cue && <span className={cx("text-xs tabular-nums", tone)}>{pct}%</span>}
         <MoreHorizontal className={cx("h-4 w-4", tone)} />
       </Button>
-      {open && (
+      <span ref={probe} aria-hidden className={PIN_PROBE} />
+      {menu && <MessageMenu trigger={trigger} items={items} onClose={() => setMenu(false)} label={`${project.name} Captain`} tall />}
+      {details && (
         <Modal
           title={`${project.name} Captain`}
           size="sm"
           placement="sheet"
-          onClose={() => setOpen(false)}
+          onClose={() => setDetails(false)}
           bodyClassName={cx(
             "scroll-thin min-h-0 flex-1 overflow-y-auto p-3 text-sm [&_button]:min-h-11",
             // "Last active" says exactly when on a tap: 44px to a finger, as in a task's details.
             "[&_time[role=button]]:inline-flex [&_time[role=button]]:min-h-11 [&_time[role=button]]:min-w-11 [&_time[role=button]]:items-center [&_time[role=button]]:whitespace-nowrap",
           )}
         >
-          {facts && (
-            <div className="pb-1.5">
-              {model && (
-                <button
-                  type="button"
-                  className={menuItem}
-                  onClick={then(() => openSettings("captains"))}
-                  data-testid="captain-model"
-                  aria-label={`Model ${model.replace(" · ", ", ")}. Opens Settings`}
-                  aria-describedby={modelHint}
-                >
-                  {/* Its icon sits on the "Model" line, as the Context row's does; the chevron stays at the row's middle. */}
-                  <LineIcon icon={Cpu} className={FACT_ICON} box="self-start" />
-                  {/* The hint starts where the value does: under it, in the names' second column. A box too narrow
-                      for two columns (a 320px phone at 125% zoom) stacks them from its left edge. */}
-                  <span className="@container min-w-0 flex-1">
-                    <span className="flex flex-wrap items-baseline gap-x-2 @[13rem]:grid @[13rem]:grid-cols-[5rem_minmax(0,1fr)]">
-                      <span className={FACT_NAME}>Model</span>
-                      <span className="min-w-0 wrap-anywhere">{model}</span>
-                      <span id={modelHint} className="basis-full text-xs text-zinc-500 @[13rem]:col-start-2">
-                        Shared by every Captain.
-                      </span>
-                    </span>
-                  </span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden />
-                </button>
-              )}
-              {lastActive && (
-                <div className={cx(FACT, "items-center")}>
-                  <Clock className={cx(FACT_ICON, "shrink-0")} aria-hidden />
-                  <span className={FACT_NAME}>Last active</span>
-                  <span className="text-zinc-300">
-                    <TimeAgo ts={lastActive} />
-                  </span>
-                </div>
-              )}
-              {meter && <ContextFact {...meter} />}
-            </div>
-          )}
-          <div className={cx("space-y-0.5", facts && "border-t border-zinc-800/80 pt-1.5")}>
-            <button type="button" className={menuItem} onClick={then(() => setSpend(true))} aria-haspopup="dialog" data-testid="captain-spend">
-              <CircleDollarSign className="h-3.5 w-3.5 text-zinc-500" aria-hidden />
-              <span className="flex-1">Cost breakdown</span>
-            </button>
-            <button type="button" className={menuItem} onClick={then(() => openProjectSettings(project.id))} data-testid="captain-project-settings">
-              <Settings className="h-3.5 w-3.5 text-zinc-500" />
-              <span className="flex-1">Project settings</span>
-            </button>
+          {model && (
             <button
               type="button"
-              className={cx(menuItem, "disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent")}
-              disabled={count === 0}
-              onClick={then(() => setHistory(true))}
+              className={menuItem}
+              onClick={then(() => openSettings("captains"))}
+              data-testid="captain-model"
+              aria-label={`Model ${model.replace(" · ", ", ")}. Opens Settings`}
+              aria-describedby={modelHint}
             >
-              <Archive className="h-3.5 w-3.5 text-zinc-500" />
-              <span className="flex-1">{count === 0 ? "No compactions yet" : "Compaction history"}</span>
-              {count > 0 && <span className="rounded-full bg-zinc-800 px-1.5 text-[11px] text-zinc-400 tabular-nums">{count}</span>}
+              {/* Its icon sits on the "Model" line, as the Context row's does; the chevron stays at the row's middle. */}
+              <LineIcon icon={Cpu} className={FACT_ICON} box="self-start" />
+              {/* The hint starts where the value does: under it, in the names' second column. A box too narrow
+                  for two columns (a 320px phone at 125% zoom) stacks them from its left edge. */}
+              <span className="@container min-w-0 flex-1">
+                <span className="flex flex-wrap items-baseline gap-x-2 @[13rem]:grid @[13rem]:grid-cols-[5rem_minmax(0,1fr)]">
+                  <span className={FACT_NAME}>Model</span>
+                  <span className="min-w-0 wrap-anywhere">{model}</span>
+                  <span id={modelHint} className="basis-full text-xs text-zinc-500 @[13rem]:col-start-2">
+                    Shared by every Captain.
+                  </span>
+                </span>
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden />
             </button>
-          </div>
+          )}
+          {lastActive && (
+            <div className={cx(FACT, "items-center")}>
+              <Clock className={cx(FACT_ICON, "shrink-0")} aria-hidden />
+              <span className={FACT_NAME}>Last active</span>
+              <span className="text-zinc-300">
+                <TimeAgo ts={lastActive} />
+              </span>
+            </div>
+          )}
+          {meter && <ContextFact {...meter} />}
         </Modal>
       )}
       {history && <CompactionHistory compactions={compactions.data ?? []} onClose={() => setHistory(false)} />}

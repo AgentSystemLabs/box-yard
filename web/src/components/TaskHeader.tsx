@@ -1,4 +1,4 @@
-// Task identity and current state stay visible above the transcript, in one row. Secondary details and actions live in ⓘ.
+// Task identity and current state stay visible above the transcript, in one row. Its other actions live in ⋯, its details in a sheet.
 import { navigateApp, taskSessionHref, projectChatHref } from "../lib/navigation"
 import { daytonaSize } from "../../../shared/runnerSizes"
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
@@ -12,6 +12,7 @@ import {
   DoorOpen,
   Globe,
   Info,
+  MoreHorizontal,
   Plug,
   RefreshCcw,
   RotateCcw,
@@ -49,23 +50,25 @@ import { TaskCrumbs } from "./TreeNav"
 import { SidebarMenuButton } from "./Sidebar"
 import { SIDEBAR_INLINE, useMinWidth } from "../lib/sidebar"
 import { usePreviewCheck } from "../lib/previewCheck"
+import { MessageMenu, type MenuItem } from "./MessageActions"
+import { PIN_PROBE, pinItem, pinShown, usePanelPin } from "./ColumnControls"
 
 /**
  * The task's header, in the task panel (`onBack`: an h2 with a back button before it) and the task page (an h1
  * under the breadcrumb). One row, like a phone's navigation bar: back, the task's icon and its title (one line, truncated; a tap
  * opens the details), then what to act on (its PR, previews and files, and Mark done once it's ready for review, or
- * Reopen once it's done, or Delete if it failed) and ⓘ (its details) last. The icon is the header's status (TaskStatusIcon): it pulses while
+ * Reopen once it's done, or Delete if it failed) and ⋯ (a menu: Details…, Mark done, Pin, Stop, Delete) last. The icon is the header's status (TaskStatusIcon): it pulses while
  * the task works and has a still dot when it asks or failed, and its name says the state to screen readers; the details
  * say it in words. A narrow header (a slim panel) folds the chips to their icons. The agent and where it runs are
  * only in the details. Too narrow even for that, the chips and Mark done wrap under the
- * title, and ⓘ stays on its row. A failed task's title is red. It sticks to the top while the transcript scrolls.
+ * title, and ⋯ stays on its row. A failed task's title is red. It sticks to the top while the transcript scrolls.
  *
  * In a panel its crumbs' row is the Captain's header's (CaptainTab.tsx CentreCaptainHeader): as tall, the Captain's
  * icon and its project's name where that header has them (TreeNav.tsx), then the task's own crumb; filling the room
  * the chat left (or on a phone), in the same column. Going between a Captain and its task moves none of it.
  *
  * On a phone (under SIDEBAR_INLINE, where the panel covers the chat) it's two rows. The first is the way around: the
- * sidebar's ☰, the levels above as crumbs in Back's place (TreeNav.tsx), Mark done or Reopen, and ⓘ. Under it, the
+ * sidebar's ☰, the levels above as crumbs in Back's place (TreeNav.tsx), Mark done or Reopen, and ⋯. Under it, the
  * task: its icon and its title on one line (a tap opens the details), and its chips on a row of their own under it.
  */
 export function TaskHeader({
@@ -88,9 +91,9 @@ export function TaskHeader({
   backLabel?: string
   /** Where Back hides: beside the chat, where the panel is a column (ColumnControls.tsx) and its crumbs lead up. */
   backClassName?: string
-  /** The panel's own buttons, just before ⓘ. */
+  /** The panel's own buttons, just before ⋯. */
   tools?: ReactNode
-  /** After ⓘ, last: Pin, and Close while another column is in view (ColumnControls.tsx). */
+  /** After ⋯, last: Close while another column is in view (ColumnControls.tsx). Pin is a row in ⋯. */
   controls?: ReactNode
   /**
    * The panel shows the task itself (not a level inside it): the levels above it are crumbs (TreeNav.tsx), after Back
@@ -124,7 +127,7 @@ export function TaskHeader({
             {tree ? <TaskCrumbs task={task} project={project} /> : <DismissButton kind="back" label={backLabel} onClick={onBack} className={cx("relative z-10 -ml-1", backClassName)} />}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
               {ready ? <MarkDoneButton task={task} crowded={false} /> : task.status === "done" && <ReopenButton task={task} crowded={false} />}
-              {/* Delete keeps 8px off ⓘ: a slip beside it shouldn't land on it. */}
+              {/* Delete keeps 8px off ⋯: a slip beside it shouldn't land on it. */}
               {task.status === "failed" && <DeleteFailedTaskButton task={task} className="mr-1.5" />}
               {tools}
               {menu}
@@ -144,7 +147,7 @@ export function TaskHeader({
     )
   const crumbs = Boolean(onBack && tree)
   const meta = (
-    // Row 1 is 44px whatever wraps under it, so Back, the crumbs and ⓘ sit at the title's height on one row or two.
+    // Row 1 is 44px whatever wraps under it, so Back, the crumbs and ⋯ sit at the title's height on one row or two.
     <div data-testid="task-meta" className="flex min-w-0 items-start gap-x-0.5 text-xs text-zinc-500 @min-[36rem]/head:gap-x-1.5">
       {(onBack || crumbs) && (
         <div className="flex h-11 min-w-0 items-center">
@@ -164,7 +167,7 @@ export function TaskHeader({
         {/* On a row of their own they keep 4px off the title's row and the header's edge. */}
         <div className="my-1 ml-1 flex shrink-0 items-center pointer-coarse:my-0">{chips}</div>
       </div>
-      {/* The task's own action (Mark done, Reopen, Delete), then ⓘ, Pin and Close, stay on the title's row: they never
+      {/* The task's own action (Mark done, Reopen, Delete), then ⋯ and Close, stay on the title's row: they never
           wrap with the chips. */}
       <div className="flex h-11 shrink-0 items-center gap-0.5 @min-[36rem]/head:gap-1.5">
         {ready && <MarkDoneButton task={task} crowded={crowded} />}
@@ -220,8 +223,8 @@ const MARK_DONE_FOLD = {
 } as const
 
 /**
- * Mark done for a task ready for Cody's review, beside ⓘ rather than only in it: a chip with its words, done at once with an
- * Undo toast like ⓘ's Mark done. `crowded`: the PR, a preview or files are there too, so it folds with them, and a
+ * Mark done for a task ready for Cody's review, beside ⋯ rather than only in it: a chip with its words, done at once with an
+ * Undo toast like ⋯'s Mark done. `crowded`: the PR, a preview or files are there too, so it folds with them, and a
  * phone's header stays one row.
  */
 function MarkDoneButton({ task, crowded }: { task: Task; crowded: boolean }) {
@@ -267,7 +270,7 @@ function ReopenButton({ task, crowded }: { task: Task; crowded: boolean }) {
   )
 }
 
-/** ⓘ, drawn like Back (DismissButton): 32px, and 44px to a finger. */
+/** ⋯, drawn like Back (DismissButton): 32px, and 44px to a finger. */
 const ICON_BUTTON =
   "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-yard-500 focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:w-11"
 
@@ -285,7 +288,7 @@ function TitleButton({ task, open, onOpen, ownRow = false }: { task: Task; open:
       onClick={onOpen}
       aria-haspopup="dialog"
       aria-expanded={open}
-      title={`${task.title}\n${STATUS[task.status].label} · active ${timeAgo(task.updatedAt)}. Details and more actions`}
+      title={`${task.title}\n${STATUS[task.status].label} · active ${timeAgo(task.updatedAt)}. Details`}
       className={cx(
         "flex min-w-0 flex-1 gap-2 rounded-md px-1 text-left hover:bg-zinc-900/80 focus-visible:ring-2 focus-visible:ring-yard-500 focus-visible:outline-none",
         ownRow ? "-ml-1 min-h-11 items-center" : "min-h-8 items-center pointer-coarse:min-h-11",
@@ -448,10 +451,11 @@ export const menuItem = cx(menuItemBase, "text-zinc-300 hover:bg-zinc-800 hover:
 const dangerItem = cx(menuItemBase, "text-red-300 hover:bg-red-500/10 hover:text-red-200 focus-visible:bg-red-500/10")
 
 /**
- * ⓘ and the details sheet it opens (the title opens it too, so the header holds `open`). An info icon, not ⋯: the sheet
- * is about the task (its state, branch, where it runs), as a phone's ⓘ beside a conversation's name opens its details;
- * ⋯ promises a short menu. Its less common actions come first, Stop and Delete last among them, so none sits a screen
- * of details away. Its cost breakdown is one of them: not worth a header button of its own.
+ * ⋯ and its menu (MessageMenu, as the Captain's header's ⋯): Details…, Mark done (Reopen once done), Pin where the
+ * panel sits beside other columns, then Stop while a turn runs and Delete. Details… opens the details sheet (the title
+ * opens it too, so the header holds `open`): the task's state, branch, where it runs and its PR, with every action,
+ * the less common ones too (cost breakdown, open a port, merge, retry, continue, stay open), first so none sits a
+ * screen of details away.
  */
 function TaskMenu({
   task,
@@ -481,20 +485,47 @@ function TaskMenu({
 
   useEffect(() => { if (!open) setPortOpen(false) }, [open])
 
+  // ⋯'s menu: the task's everyday actions, and its details (the sheet the title opens too) for the rest.
+  const [menu, setMenu] = useState(false)
+  const probe = useRef<HTMLSpanElement>(null)
+  const [pinRoom, setPinRoom] = useState(false)
+  const pin = usePanelPin()
+  const remove = async () => {
+    if (!(await confirmDialog({ title: "Delete task?", body: `Delete "${task.title}", its workspace and its archive?`, confirmLabel: "Delete task", danger: true }))) return
+    del.mutate(task.id)
+    navigate(project ? `/projects/${project.id}` : "/")
+  }
+  const items = [
+    { icon: Info, label: "Details…", hint: "Status, branch, runner, PR checks and more", dialog: true, run: () => setOpen(true), testId: "task-menu-details" },
+    task.status === "done"
+      ? { icon: RotateCcw, label: "Reopen", run: () => void reopen(task.id), testId: "task-menu-reopen" }
+      : { icon: CheckCircle2, label: "Mark done", run: () => void markDone(task), testId: "task-menu-done" },
+    pinItem(pin, pinRoom, "task"),
+    // Only while it runs. Its turn ends; a message starts the next.
+    primary === "stop" && { icon: Square, label: "Stop", danger: true, divider: true, disabled: stop.isPending, run: () => stop.mutate(task.id), testId: "task-menu-stop" },
+    { icon: Trash2, label: "Delete task…", danger: true, divider: primary !== "stop", dialog: true, run: () => void remove(), testId: "task-menu-delete" },
+  ].filter(Boolean) as MenuItem[]
+
   return (
     <div className="relative">
       <button
         ref={trigger}
         type="button"
+        data-testid="task-menu"
         className={cx(ICON_BUTTON, "-mr-1.5 pointer-coarse:-mr-2.5")}
-        aria-label="Task details and more actions"
-        title="Details and more actions"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        aria-label="Task actions"
+        title="More"
+        aria-haspopup="menu"
+        aria-expanded={menu}
+        onClick={() => {
+          setPinRoom(pinShown(probe.current))
+          setMenu(!menu)
+        }}
       >
-        <Info className="h-[18px] w-[18px]" aria-hidden />
+        <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
       </button>
+      <span ref={probe} aria-hidden className={PIN_PROBE} />
+      {menu && <MessageMenu trigger={trigger} items={items} onClose={() => setMenu(false)} label="Task actions" tall />}
       {open && (
         <Modal
           title="Task details"
@@ -536,7 +567,7 @@ function TaskMenu({
                 data-testid="task-menu-spend"
                 aria-haspopup="dialog"
                 onClick={() => {
-                  // The sheet takes ⓘ as the place focus returns to, not this row that's about to go.
+                  // The sheet takes ⋯ as the place focus returns to, not this row that's about to go.
                   trigger.current?.focus()
                   setOpen(false)
                   setSpend(true)
@@ -597,17 +628,15 @@ function TaskMenu({
                     setOpen(false)
                   }}
                 >
-                  <Square className="h-3 w-3 fill-current" aria-hidden /> Stop task
+                  <Square className="h-3 w-3 fill-current" aria-hidden /> Stop
                 </button>
               )}
               <button
                 type="button"
                 className={dangerItem}
-                onClick={async () => {
+                onClick={() => {
                   setOpen(false)
-                  if (!(await confirmDialog({ title: "Delete task?", body: `Delete "${task.title}", its workspace and its archive?`, confirmLabel: "Delete task", danger: true }))) return
-                  del.mutate(task.id)
-                  navigate(project ? `/projects/${project.id}` : "/")
+                  void remove()
                 }}
               >
                 <Trash2 className="h-3.5 w-3.5" /> Delete task…
