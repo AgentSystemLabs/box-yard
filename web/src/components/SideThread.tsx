@@ -21,8 +21,11 @@ import { flushSync } from "react-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import {
   AlertTriangle,
+  Bot,
   CircleCheck,
   CornerLeftUp,
+  Forward,
+  ListPlus,
   Loader2,
   Maximize2,
   MessageCircle,
@@ -43,9 +46,15 @@ import { StickyScroll, type StickyScrollHandle } from "./StickyScroll"
 import { DismissButton } from "./Modal"
 import { MessageMenu, type MenuItem } from "./MessageActions"
 import { LineIcon, Markdown, TAP_AREA, cx } from "./ui"
-import { quotePreview } from "./NewTask"
+import { NewTaskPopover, quotePreview } from "./NewTask"
+import { captainIconFor } from "./CaptainIcon"
+import { Helm } from "./ShipIcons"
 import { confirmDialog } from "../lib/confirm"
 import { revealChatMessage } from "../lib/reveal"
+import { focusComposer } from "../lib/chatSwitch"
+import { openChat } from "../lib/navigation"
+import { newTaskDraftKey } from "../lib/newTask"
+import { followUpText, prefillFollowUp } from "../lib/threadFollowUp"
 import { newClientId, useProjects } from "../lib/queries"
 import {
   COORDINATOR_CHAT,
@@ -212,8 +221,8 @@ const PANEL_WIDE: Record<ThreadPlace, string> = { coord: "hidden @min-[35.5rem]/
 /** ‹ only on a sheet. */
 const BACK_ON_SHEET: Record<ThreadPlace, string> = { coord: "@min-[35.5rem]/coord:hidden", task: "@min-[35rem]/taskp:hidden" }
 const TITLE_PAD: Record<ThreadPlace, string> = { coord: "@min-[35.5rem]/coord:pl-2", task: "@min-[35rem]/taskp:pl-2" }
-/** Resolve says its name where the panel's header has the room (its container); narrower, it's the ✓ alone. */
-const RESOLVE_ROOM = "@min-[24rem]/thread:flex @min-[24rem]/thread:w-auto! @min-[24rem]/thread:items-center @min-[24rem]/thread:gap-1.5 @min-[24rem]/thread:px-2.5"
+/** Follow up and Resolve say their names where the panel's header has the room (its container); narrower, the icon alone. */
+const LABEL_ROOM = "@min-[24rem]/thread:flex @min-[24rem]/thread:w-auto! @min-[24rem]/thread:items-center @min-[24rem]/thread:gap-1.5 @min-[24rem]/thread:px-2.5"
 
 /** The panel's header: ‹ on a sheet, its heading (`title`), its own buttons (`children`), and × in a column. */
 function PanelHeader({
@@ -398,6 +407,38 @@ export function ThreadView({
     document.querySelector(`[data-chat-id="${CSS.escape(anchorId)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" })
   }
   const back = () => leaveThread(qc, chat, slot)
+
+  // Follow up: what was learned here, as a draft in the box it goes to (the task's agent, the project's Captain, the
+  // Coordinator, or a new task), the caret after it for Cody's own words. Nothing is sent from here.
+  const followTask = source?.kind === "task" ? source.task : null
+  const followProject = chat === COORDINATOR_CHAT ? null : chat
+  const followButton = useRef<HTMLButtonElement>(null)
+  const [following, setFollowing] = useState(false)
+  const [newTask, setNewTask] = useState(false)
+  const followUp = (inTask: boolean) => followUpText({ about: inTask ? null : (followTask?.title ?? null), quote: quoted || reply ? original : "", messages })
+  const followTo = (key: string, chatId: string, inTask = false) => {
+    prefillFollowUp(key, followUp(inTask))
+    focusComposer(chatId, { end: true })
+  }
+  const newTaskScope = `follow-up:${id}`
+  const followItems: MenuItem[] = [
+    ...(followTask
+      ? [{
+          icon: Bot,
+          label: "To this task's agent",
+          run: () => {
+            // A thread over the task (a narrow panel) steps aside for its box; one beside it stays.
+            if (pane.current?.parentElement && getComputedStyle(pane.current.parentElement).position === "absolute") closeThread(slot)
+            followTo(`task:${followTask.id}`, followTask.id, true)
+          },
+        }]
+      : []),
+    ...(followProject
+      ? [{ icon: captainIconFor(followProject), label: `To the ${projectName ?? "project"} Captain`, run: () => { openChat(followProject); followTo(`captain:${followProject}`, followProject) } }]
+      : []),
+    { icon: Helm, label: "To the Coordinator", run: () => { openChat(null); followTo(COORDINATOR_CHAT, COORDINATOR_CHAT) } },
+    { icon: ListPlus, label: "Start a new task", run: () => { prefillFollowUp(newTaskDraftKey(newTaskScope), followUp(false)); setNewTask(true) } },
+  ]
   // Over the whole chat: the messages and the box keep a readable column.
   const column = open.expanded && "mx-auto w-full max-w-3xl"
   const items: MenuItem[] = [
@@ -437,13 +478,42 @@ export function ThreadView({
       >
         {thread && (
           <button
+            ref={followButton}
+            type="button"
+            data-testid="side-thread-follow-up"
+            onClick={() => setFollowing(!following)}
+            aria-haspopup="menu"
+            aria-expanded={following}
+            aria-label="Follow up"
+            title="Follow up: take this to the task, the Captain, the Coordinator or a new task, as a draft you can edit"
+            className={cx(PANEL_ICON, LABEL_ROOM)}
+          >
+            <Forward className="h-4 w-4 shrink-0" />
+            <span className="hidden text-xs font-medium @min-[24rem]/thread:inline">Follow up</span>
+          </button>
+        )}
+        {following && <MessageMenu trigger={followButton} items={followItems} label="Follow up" onClose={() => setFollowing(false)} />}
+        {newTask && (
+          <NewTaskPopover
+            id={`${id}-new-task`}
+            trigger={followButton}
+            projectId={followProject ?? undefined}
+            scope={newTaskScope}
+            onClose={(refocus) => {
+              setNewTask(false)
+              if (refocus) followButton.current?.focus()
+            }}
+          />
+        )}
+        {thread && (
+          <button
             type="button"
             data-testid="side-thread-resolve"
             onClick={() => void control.resolve(id, !resolved)}
             aria-pressed={resolved}
             aria-label={resolved ? "Reopen thread" : "Resolve thread"}
             title={resolved ? "Resolved. Reopen it" : onTask ? "Resolve: fold it away" : "Resolve: fold it away under the message"}
-            className={cx(PANEL_ICON, RESOLVE_ROOM)}
+            className={cx(PANEL_ICON, LABEL_ROOM)}
           >
             {resolved ? <Undo2 className="h-4 w-4 shrink-0" /> : <CircleCheck className="h-4 w-4 shrink-0" />}
             <span className="hidden text-xs font-medium @min-[24rem]/thread:inline">{resolved ? "Reopen" : "Resolve"}</span>
