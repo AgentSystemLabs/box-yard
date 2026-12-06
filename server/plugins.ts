@@ -90,8 +90,8 @@ export class PluginStore {
 
   /**
    * The first start that knows about plugins, on an install from before them: add what it already uses (the harnesses
-   * Settings runs on, every project's and unfinished task's harness and runner, schedules' runners, threads'
-   * harnesses, SSH machines, the setup choice), so nothing that ran yesterday is refused today. A key saved for a
+   * Settings runs on, every project's and unfinished task's harness and runner, threads' harnesses,
+   * SSH machines, the setup choice), so nothing that ran yesterday is refused today. A key saved for a
    * provider nobody uses doesn't add it. A fresh install gets nothing: onboarding asks.
    */
   carryOver(fresh: boolean, use: PluginUse): PluginState | null {
@@ -116,7 +116,6 @@ export class PluginStore {
     for (const r of rows<{ harness: string | null }>("SELECT DISTINCT harness FROM side_threads")) if (isAgentCli(r.harness)) ids.add(r.harness)
     for (const r of rows<{ runner: string | null; gpu_provider: string | null }>("SELECT DISTINCT runner, gpu_provider FROM projects")) runner(r.runner, r.gpu_provider)
     for (const r of rows<{ runs_on: string | null; gpu_provider: string | null }>("SELECT DISTINCT runs_on, gpu_provider FROM tasks WHERE status != 'done' AND runs_on IS NOT NULL")) runner(r.runs_on, r.gpu_provider)
-    for (const r of rows<{ runs_on: string | null }>("SELECT DISTINCT runs_on FROM schedules WHERE runs_on IS NOT NULL")) runner(r.runs_on, null)
     for (const r of rows<{ environment_type: string | null }>("SELECT DISTINCT environment_type FROM tasks WHERE status != 'done' AND environment_type IS NOT NULL")) {
       if ((RUNNER_PLUGINS as readonly string[]).includes(r.environment_type ?? "")) ids.add(r.environment_type as RunnerPlugin)
     }

@@ -1,6 +1,6 @@
 // Plugins: the harnesses (coding agent CLIs) and runners (where agents run) the owner added. Box Yard shows and runs
 // only those: one that isn't added is in no picker, no Settings page and no onboarding step, and the server refuses a
-// task, setting or schedule that names it. Fresh installs start with none; onboarding's first step adds them, and
+// task or setting that names it. Fresh installs start with none; onboarding's first step adds them, and
 // Settings › Plugins adds and removes them later. An install from before plugins keeps what it already uses
 // (server/plugins.ts carryOver).
 import { AGENT_CLIS, MANAGER_CLIS, type AgentCli, type ManagerCli } from "./agentCli.js"
