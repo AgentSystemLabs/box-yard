@@ -735,7 +735,7 @@ class Captain {
   }
 
   /**
-   * The connectors this run gets, with OAuth tokens refreshed when they have under 45 minutes left. Every kind of run
+   * The connectors this run gets, with their tokens and secret env vars. Every kind of run
    * gets the same, so a summary or /compact keeps the turn's tools (and its prompt cache); only a turn may call them
    * (claudeArgs). Codex runs get none yet.
    */
@@ -1743,7 +1743,7 @@ class Captain {
     return { cli: "claude", bin: bin!, args: [...pre, ...this.claudeArgs(kind, sessionId, resume, connectors)], env, translate: null, after() {}, login: loginRef }
   }
 
-  /** One run of the CLI, with the connectors it gets put together (and refreshed) first. */
+  /** One run of the CLI, with the connectors it gets put together first. */
   private async run(prompt: string, sessionId: string, resume: boolean, kind: RunKind = "turn", ask: RunAsk = {}): Promise<RunResult> {
     const connectors = await this.sessionConnectors()
     // A warm process being started for the next turn (prewarm): this run takes it, or drops it, once it's there.

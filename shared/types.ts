@@ -772,7 +772,7 @@ export type UiEvent =
   | { type: "identities"; identities: Identity[] }
   /** A run reported a login's subscription limits (GET /api/limits): new figures, a reset time or a state. */
   | { type: "limits" }
-  /** Settings › Connectors changed: a connector, its status, or its secrets' fingerprints (never a value). */
+  /** Settings › MCP servers changed: a connector, its status, or its secrets' fingerprints (never a value). */
   | { type: "connectors"; connectors: Connector[] }
   /** Settings › Credentials › More logins changed: a login, its state or last test (label and last 4 only, never a value). */
   | { type: "logins"; logins: AgentLogin[] }
