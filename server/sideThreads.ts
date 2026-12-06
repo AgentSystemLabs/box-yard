@@ -1269,6 +1269,7 @@ export class SideThreads {
             source: host.usage.source,
             runKind: "thread",
             projectId: host.usage.projectId,
+            threadId: id,
             sessionId: seenSession ?? sessionId,
             model: resultModel ?? host.model() ?? "codex",
             startedAt,

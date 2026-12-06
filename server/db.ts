@@ -1377,6 +1377,16 @@ export const MIGRATIONS: string[] = [
   DROP TABLE IF EXISTS schedule_runs;
   DROP TABLE IF EXISTS schedules;
   `,
+  `
+  -- The side thread a run was for (server/sideThreads.ts): a thread's runs stay its chat's spend (source and project_id,
+  -- so COORDINATOR_USAGE_WHERE / CAPTAIN_USAGE_WHERE are unchanged), and thread_id gives the thread its own breakdown
+  -- (Store.threadSpend). Older thread runs are matched by their session: each thread's session is its own (a fork, a
+  -- fresh one, or Codex's), though one switched to another harness had an earlier session that is no longer on its row.
+  ALTER TABLE claude_usage ADD COLUMN thread_id TEXT;
+  CREATE INDEX claude_usage_thread ON claude_usage(thread_id, started_at) WHERE thread_id IS NOT NULL;
+  UPDATE claude_usage SET thread_id = (SELECT s.id FROM side_threads s WHERE s.session_id = claude_usage.session_id LIMIT 1)
+    WHERE run_kind = 'thread' AND session_id IS NOT NULL;
+  `,
 ]
 
 export function openDb(dataDir: string, file = "box-yard.sqlite"): DB {

@@ -1,7 +1,7 @@
 # Captain icons
 
 Every project's Captain shows an icon wherever the Captain itself shows: the sidebar's Captain row, its chat header and
-composer, the Coordinator's cards and update chips, notices, a task's "Send to Captain", and the project's Captain tab.
+composer, the Coordinator's cards and update chips, notices, a task's "→ Captain" lines, and the project's Captain tab.
 The default is the **Captain's cap**. The Coordinator always shows the **ship's helm**. Both are Box Yard's own
 drawings (`web/src/components/ShipIcons.tsx`), made on lucide's 24px grid with its 2px stroke.
 
