@@ -156,7 +156,7 @@ export function TaskSession({ id, onClose, backLabel, scrollKey }: { id: string;
             </div>
             {projectId && <TaskThreads taskId={id} projectId={projectId} openId={shown?.id ?? null} />}
             <div className="shrink-0">
-              <TaskComposer task={task} project={project} panelRef={panel} onSubmit={submit} onForwarded={scrollToEnd} threads={threadsTarget} className="chat-column overflow-hidden" />
+              <TaskComposer task={task} project={project} panelRef={panel} onSubmit={submit} threads={threadsTarget} className="chat-column overflow-hidden" />
             </div>
           </div>
           {shown && projectId && (
