@@ -6,10 +6,9 @@
  * Send's group (Expand, Stop, Send) keeps 0.25rem between its buttons, 0.5rem while Stop is there, so a thumb doesn't
  * take one for the other. `n` buttons then need a box of 2.75n + 0.75 rem plus that group's gaps (`fitWidth`).
  * The least used fold first: the @ ! % pick buttons, then Send to (the text's ">" opens it too), then Expand, then the
- * tools (Pull requests; a task's Side question and Captain chips, one at a time from the row's end), and last Attach,
+ * tools (Pull requests; a task's Thread chip, one at a time from the row's end), and last Attach,
  * a phone's most used. Mic (hold to talk), Stop and Send never fold. A tool with a text label gives the label up
- * first, then folds: a 400px phone keeps "Side question" spelled out, with the Captain chip in More, rather than two
- * bare icons. Each width goes to CSS as a container query on the box (`@max-[Xrem]/composer`), never a measurement or
+ * first, then folds. Each width goes to CSS as a container query on the box (`@max-[Xrem]/composer`), never a measurement or
  * a viewport breakpoint, so a resize re-lays the row without a render. styles.css generates the classes
  * (`@source inline`), every quarter rem from 8 to 36, and `labelFrom`'s for the chips' labels.
  */

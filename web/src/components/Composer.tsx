@@ -32,9 +32,6 @@ export type ComposerExtra = ChatPicks
 export interface ComposerHandle {
   /** Replace the draft with `text` and focus the box, selecting `select` (e.g. a placeholder) if it's in the text. */
   fill(text: string, select?: string): void
-  /** Send the draft as Enter would (a hint's one-tap "send it there" after the parent switched its target). */
-  submit(): void
-  clearSendTo(): void
 }
 
 /**
@@ -108,10 +105,8 @@ export function Composer({
   stop = null,
   sendLabel: sendName = "Send",
   sendIcon = Send,
-  onDestinationPick,
   cost = null,
 }: {
-  onDestinationPick?: () => void
   onSubmit: (text: string, attachments: Attachment[], extra?: ComposerExtra) => void | Promise<unknown>
   placeholder: string
   /** The text field's name to a screen reader: whom it messages. The placeholder changes with the chat's state, so it's no name. */
@@ -197,7 +192,7 @@ export function Composer({
   const picker = useRef<HTMLInputElement>(null)
   const maxMb = useSettings().data?.maxUploadMb ?? 20
   const boxRef = useRef<HTMLDivElement>(null)
-  const sendTo = useSendTo({ enabled: /^(coordinator$|captain:|task:)/.test(key), draftKey: key, value, setValue, input, onPick: onDestinationPick })
+  const sendTo = useSendTo({ enabled: /^(coordinator$|captain:|task:)/.test(key), draftKey: key, value, setValue, input })
   const picks = useChatPicks({ enabled: runTargets, projectId: runTargetsProject, value, setValue, input })
   const github = useGithubReferences({ projectId: githubProject ?? picks.picked.project?.value ?? null, draftKey: key, value, setValue, input, blocked: picks.open || sendTo.open })
   // The "%project", "@runner" and "!harness" words the lists name. While there's one, the textarea's text is
@@ -416,8 +411,6 @@ export function Composer({
     send: () => submitRef.current(),
   })
 
-  const clearSendTo = useRef(sendTo.clear)
-  clearSendTo.current = sendTo.clear
   useImperativeHandle(
     handleRef,
     () => ({
@@ -430,8 +423,6 @@ export function Composer({
         if (at >= 0) el.setSelectionRange(at, at + select!.length)
         else el.setSelectionRange(text.length, text.length)
       },
-      submit: () => submitRef.current(),
-      clearSendTo: () => clearSendTo.current(false),
     }),
     [],
   )
