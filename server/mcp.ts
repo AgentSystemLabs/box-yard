@@ -920,6 +920,9 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
       safe(async (a: { name: string; description?: string; repo?: string; base_branch?: string; env?: Record<string, string>; agent?: AgentCli } & BoxSettingsArgs) => {
         if (store.findProject(a.name)) return fail(`A project named "${a.name}" already exists.`)
         const box = boxSettingsPatch(a)
+        const runner = deps.defaultRunner?.() ?? null
+        const unadded = tasks.pluginProblem?.(a.agent ?? null, runner, box.gpuProvider ?? deps.defaultGpuProvider?.())
+        if (unadded) return fail(unadded)
         const p = store.createProject({ name: a.name, description: a.description, repo: a.repo, baseBranch: a.base_branch, env: a.env, runner: deps.defaultRunner?.(), agentCli: a.agent ?? null, ...box, gpuProvider: box.gpuProvider ?? deps.defaultGpuProvider?.() ?? undefined })
         hub.broadcast({ type: "project", project: p })
         return ok(await projectView(p))
@@ -1006,6 +1009,10 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
         if (!a.project && !scopeId) return fail("Name the project to update.")
         const id = a.project ? project(a.project).id : ownProject().id
         const box = boxSettingsPatch(a)
+        if (a.agent || box.gpuProvider) {
+          const unadded = tasks.pluginProblem?.(a.agent ?? null, box.gpuProvider ? "gpu" : null, box.gpuProvider)
+          if (unadded) return fail(unadded)
+        }
         if (a.machine_label !== undefined && !scopeId) {
           const current = store.getProject(id)!
           if (current.runner !== "ssh") return fail(`${current.name} doesn't run on SSH machines (its Runs on is ${current.runner ?? "box"}). ${owner("Cody")} picks Runs on in the project's settings; for one task, pass runs_on "label:<label>" to create_task.`)
