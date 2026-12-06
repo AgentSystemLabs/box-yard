@@ -1,74 +1,27 @@
 // A task-linked PR overview. All context comes from the existing task queries;
 // checks/reviews and the full PR description remain on GitHub until fresh data is available.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowRight, GitPullRequest, Globe } from "lucide-react"
-import { useQuery } from "@tanstack/react-query"
-import { fetchTasks, keys, useProjects, useTasks } from "../lib/queries"
+import { useProjects, useTasks } from "../lib/queries"
 import { useChatProjectFilter } from "../lib/projectBar"
 import { comparePullRequests, isPrHistory, taskPullRequests, type TaskPullRequest } from "../lib/taskPullRequests"
 import { useStableOrder } from "../lib/useStableOrder"
 import { navigateApp, taskSessionHref } from "../lib/navigation"
 import { prNumber } from "../lib/prState"
 import { Modal, ModalStep } from "./Modal"
-import { ComposerMenuItem } from "./ComposerMenu"
 import { MergePrCardButton } from "./MergePr"
 import { PrAgents } from "./PrAgents"
 import { ResortPill } from "./ResortPill"
 import { Button, InRepo, Markdown, NewTabLink, PrChip, cx } from "./ui"
-import type { Task } from "../../../shared/types"
 
 const NO_TASKS: never[] = []
 const TOUCH = "min-h-11! min-w-11!"
 
-/** The chat's pull requests: an icon in its box's row of buttons (DockComposer), with how many are still open beside it
- * so it says something before it's opened. Sized like the box's other buttons: 44px, 32px with a mouse in a wide box.
- * `projectId` names the project for a chat that isn't the centre's (a Captain's side panel). */
-export function PullRequestsButton({ projectId }: { projectId?: string }) {
-  const [open, setOpen] = useState(false)
-  const count = useOpenPullRequests(projectId)
-  const label = count ? `Pull requests: ${count} open` : "Pull requests"
-  return (
-    <>
-      <Button size="sm" variant="ghost" className="h-11 min-w-11! shrink-0 gap-1.5 px-2.5! text-zinc-400 hover:text-zinc-100 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:min-w-8! pointer-fine:@min-[32rem]/composer:px-2!" aria-label={label} title={label} data-testid="pull-requests-button" onClick={(e) => { e.currentTarget.focus(); setOpen(true) }}>
-        <GitPullRequest className="h-4 w-4" aria-hidden />
-        {count > 0 && <span aria-hidden className="text-xs font-medium tabular-nums">{count}</span>}
-      </Button>
-      {open && <PullRequestsDialog projectId={projectId} onClose={() => setOpen(false)} />}
-    </>
-  )
-}
-
-/** The same as a line of the composer's More menu, for a box too narrow to show it on the row. */
-export function PullRequestsMenuItem({ className, projectId }: { className?: string; projectId?: string }) {
-  const [open, setOpen] = useState(false)
-  const count = useOpenPullRequests(projectId)
-  return (
-    <>
-      <ComposerMenuItem
-        data-testid="more-pull-requests"
-        icon={GitPullRequest}
-        label="Pull requests"
-        detail={count ? `${count} open` : "None open"}
-        className={className}
-        onClick={(e) => {
-          e.currentTarget.focus()
-          setOpen(true)
-        }}
-      />
-      {open && <PullRequestsDialog projectId={projectId} onClose={() => setOpen(false)} />}
-    </>
-  )
-}
-
-/** The chat's open PRs: the picked Captain's project, or every project for the Coordinator. */
-function useOpenPullRequests(project?: string): number {
-  const picked = useChatProjectFilter()
-  const projectId = project ?? picked
-  // Only the count: a task update that opens or closes no PR doesn't re-render the button.
-  const select = useCallback((list: Task[]) => taskPullRequests(list, projectId).filter((pr) => !isPrHistory(pr)).length, [projectId])
-  return useQuery({ queryKey: keys.tasks, queryFn: fetchTasks, select }).data ?? 0
-}
-
+/**
+ * The task-linked PR overview: the chat's project (or every project for the Coordinator), open work and history, a
+ * PR's tasks and their summaries. Nothing opens it for now: its only entry was the chat composer's Pull requests
+ * button, which left the composer's row. The command palette's "#" scope still finds a PR.
+ */
 export function PullRequestsDialog({ onClose, projectId: project }: { onClose: () => void; projectId?: string }) {
   const picked = useChatProjectFilter()
   const projectId = project ?? picked

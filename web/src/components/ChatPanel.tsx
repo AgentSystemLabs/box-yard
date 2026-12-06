@@ -276,7 +276,6 @@ export const ChatPanel = memo(function ChatPanel({ conversation }: { conversatio
               stop={stop}
               cost={cost}
               runTargetsProject={null}
-              pullRequests
               className="chat-column overflow-hidden"
             />
           </div>
