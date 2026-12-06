@@ -32,7 +32,7 @@ All 43 pre-existing documentation files are listed below, including instructions
 | [docs/codex.md](../docs/codex.md) | Compared with server/codex.ts, server/credentials.ts, server/chatAgent.ts and runner/box-runner.mjs; installation coverage and token-refresh wording corrected. |
 | [docs/compaction-history.md](../docs/compaction-history.md) | Compared with compactionIndex, taskCompactionHistory, manager MCP tools and runner; bounded access/privacy claims retained. |
 | [docs/composer-send-to.md](../docs/composer-send-to.md) | Compared with Composer, sendTo helpers, existing tests and browser-check argv; no changes. |
-| [docs/connectors.md](../docs/connectors.md) | Compared with shared/connectors.ts, server/connectors/* and Gmail server; corrected runner coverage, owner language and HTTPS proxy trust setup. |
+| [docs/connectors.md](../docs/connectors.md) | Compared with shared/connectors.ts and server/connectors/*; corrected runner coverage, owner language and HTTPS proxy trust setup. |
 | [docs/cursor.md](../docs/cursor.md) | Compared with server/cursor.ts, shared/agentCli.ts, runner and credential selection; corrected manager read-tool claims and worker coverage. |
 | [docs/days-history.md](../docs/days-history.md) | Compared with transcriptHistory, history API, build info and Days navigation; retained historical diagnosis. |
 | [docs/daytona.md](../docs/daytona.md) | Compared with provider/API/shared defaults and smoke script; refreshed official credit/quota references, qualified pricing and permissions. |

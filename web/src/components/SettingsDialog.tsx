@@ -843,7 +843,7 @@ export function SettingsDialog({
                     id={fid("cwarm")}
                     label="Warm Claude process"
                     help="Keeps a claude process running for each Captain you're chatting with, so its turns skip Claude Code's start-up (about 0.6 s a turn, twice when a task's update wakes it). It starts when you open or type in a Captain's chat, or send it a message."
-                    more="One process per Captain you've chatted with within the idle time below, never one per task: about 150–230 MB each while it waits. It restarts by itself when the Captain's model, effort, login, env vars or connectors change, and stops with the server. Claude Code Captains only."
+                    more="One process per Captain you've chatted with within the idle time below, never one per task: about 150–230 MB each while it waits. It restarts by itself when the Captain's model, effort, login, env vars or MCP servers change, and stops with the server. Claude Code Captains only."
                     {...row("captainWarmProcess")}
                   >
                     <label className="flex min-h-11 items-center gap-2 text-sm text-zinc-300">
@@ -1875,7 +1875,7 @@ function AboutPanel({ onReset, resetting }: { onReset: () => void; resetting: bo
       <p className="mt-6 text-xs text-zinc-500">Time zone, upload size, provider and data directory come from env vars on the server (see the README).</p>
       {/* Not a draft: it happens at once, after its own confirmation. */}
       <div className="mt-6 border-t border-zinc-900 pt-4">
-        <Row label="Reset all settings" help="Forgets every value marked “saved here”, so env vars and defaults apply again. Credentials, identities, connectors, hooks and projects stay as they are.">
+        <Row label="Reset all settings" help="Forgets every value marked “saved here”, so env vars and defaults apply again. Credentials, identities, MCP servers, hooks and projects stay as they are.">
           <Button type="button" variant="danger" loading={resetting} onClick={onReset} data-testid="reset-settings">
             Reset all settings…
           </Button>
