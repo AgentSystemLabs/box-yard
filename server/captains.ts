@@ -85,7 +85,7 @@ interface RunAsk {
   images?: string[]
 }
 /** Which sender a turn counts as started by when it answers several: the highest-ranked. */
-const TRIGGER_RANK: CaptainSource[] = ["cody", "coordinator", "agent", "schedule", "hook"]
+const TRIGGER_RANK: CaptainSource[] = ["cody", "coordinator", "agent", "hook"]
 interface RunResult {
   ok: boolean
   error: string
@@ -154,7 +154,6 @@ export interface CaptainSendOptions {
 const SOURCE_LABEL: Record<CaptainSource, string> = {
   cody: "From Cody",
   coordinator: "From the Coordinator",
-  schedule: "From a schedule",
   hook: "From a hook",
   agent: "From an agent",
 }
@@ -604,7 +603,7 @@ export class CaptainManager {
   }
 
   /**
-   * On startup, like Orchestrator.resumeScheduled: a Captain whose turn the last stop cut off before it replied, or
+   * On startup, like Orchestrator.resumeQueued: a Captain whose turn the last stop cut off before it replied, or
    * with messages queued for a turn that never came, answers them now.
    */
   resume() {

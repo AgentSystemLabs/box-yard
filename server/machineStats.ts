@@ -1,6 +1,6 @@
 // This computer's resources for the machine_stats MCP tool: memory, memory pressure, swap, load, the heaviest
 // processes by kind and room for more "Runs on: This computer" tasks, so the Coordinator can watch the machine (and
-// a schedule can scale Settings › localAgents) without starting an agent to measure it. pool_status covers the
+// a time hook can scale Settings › localAgents) without starting an agent to measure it. pool_status covers the
 // Upstash boxes; this is the computer running Box Yard (Cody's Mac, or a Linux server).
 //
 // Cheap on purpose: a sample a minute in the background from Node's `os` plus, on macOS, one `vm_stat` and one
@@ -393,7 +393,7 @@ export const RESERVE_FRACTION = 0.15
 export const DEFAULT_AGENT_BYTES = 1.5 * 1024 ** 3
 /** More tasks wait while the 5-minute load is above this many times the CPUs. */
 export const MAX_LOAD_PER_CPU = 1.5
-/** One recommendation raises the limit by at most this much, so a schedule steps up and measures again. */
+/** One recommendation raises the limit by at most this much, so a time hook steps up and measures again. */
 export const MAX_RAISE_STEP = 2
 
 export interface Recommendation {

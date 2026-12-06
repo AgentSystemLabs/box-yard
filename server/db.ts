@@ -1359,6 +1359,24 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE side_threads ADD COLUMN effort TEXT;
   ALTER TABLE side_threads ADD COLUMN session_cli TEXT;
   `,
+  `
+  -- Schedules are gone: recurring work is a hook with the "time" trigger (shared/hooks.ts). cron: its 5-field cron
+  -- expression (shared/cron.ts), timezone: the IANA zone it's read in, next_run_at: when it fires next (NULL while it's
+  -- off), moved forward by compare-and-set so a due time fires once. NULL on every other trigger.
+  ALTER TABLE hooks ADD COLUMN cron TEXT;
+  ALTER TABLE hooks ADD COLUMN timezone TEXT;
+  ALTER TABLE hooks ADD COLUMN next_run_at INTEGER;
+  CREATE INDEX hooks_due ON hooks(next_run_at) WHERE next_run_at IS NOT NULL;
+  -- Hooks on the removed schedule.run_finished trigger, or that only watch tasks a schedule started, can't fire any
+  -- more: they're turned off and renamed so their owner sees why (a schedule.run_finished one now reads task.finished).
+  UPDATE hooks SET enabled = 0, trigger = 'task.finished', name = name || ' (schedule trigger removed)'
+    WHERE trigger = 'schedule.run_finished';
+  UPDATE hooks SET enabled = 0, name = name || ' (schedule filter removed)'
+    WHERE EXISTS (SELECT 1 FROM json_each(hooks.filters_json, '$.sources') WHERE value = 'schedule');
+  -- tasks.schedule_id stays (old tasks keep it), but nothing reads it.
+  DROP TABLE IF EXISTS schedule_runs;
+  DROP TABLE IF EXISTS schedules;
+  `,
 ]
 
 export function openDb(dataDir: string, file = "box-yard.sqlite"): DB {

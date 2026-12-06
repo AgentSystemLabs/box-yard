@@ -462,7 +462,6 @@ export interface NewTask {
   title: string
   prompt: string
   env?: Record<string, string>
-  scheduleId?: string | null
   model?: string | null
   effort?: Effort | null
   routingRule?: string | null
@@ -795,6 +794,8 @@ export class TaskManager {
   private lowDiskNoticeAt = new Map<string, number>()
   /** Called after every notice; return true when another owner handled delivery. */
   onNotice: ((content: string, meta: Record<string, unknown> | null, opts: NoticeOptions) => boolean | void) | null = null
+  /** Whether a time hook created this task (HookEngine.createdByTimeHook): only such a run can be a quiet no-op. */
+  isTimedRun: ((taskId: string) => boolean) | null = null
   /** Hands an agent's message_captain to its project's Captain (CaptainManager.fromAgent); null when there are no Captains. */
   onCaptainMessage: ((projectId: string, input: AgentCaptainMessage) => { message: CaptainMessage; heldUntil: number | null }) | null = null
   /** Cody's message from a task's chat to its project's Captain (app.ts: CaptainManager.send, source "cody"). */
@@ -1365,7 +1366,7 @@ export class TaskManager {
           ...input,
           agentCli: this.agentCliFor(input, projects[i]!),
           batchId,
-          startedBy: input.scheduleId ? "schedule" : (input.source ?? "cody"),
+          startedBy: input.source ?? "cody",
           model: route.model,
           effort: route.effort,
           routingRule: route.routingRule,
@@ -8251,8 +8252,7 @@ export class TaskManager {
   /** The hook events a finished turn raises. A stopped turn raises none: Cody stepped in. */
   private turnEvents(row: TaskRow, status: TaskStatus, more: boolean, quiet: boolean, flags: TurnFlags, livePr: boolean, agentWake = false) {
     const base = { taskId: row.id, turnId: row.current_turn_id, originHookIds: flags.hookIds ?? [], sawPr: Boolean(flags.sawPr) }
-    if (row.schedule_id && ["done", "idle", "pr_ready", "failed"].includes(status) && !more) this.emitTaskEvent({ ...base, type: "schedule.run_finished" })
-    // A quiet run did nothing worth acting on; only schedule.run_finished hooks that include quiet runs see it.
+    // A quiet run did nothing worth acting on, so no hook sees it.
     if (quiet) return
     if (status === "failed") this.emitTaskEvent({ ...base, type: "task.failed" })
     else if (status === "needs_input") this.emitTaskEvent({ ...base, type: "task.needs_input" })
@@ -8284,7 +8284,7 @@ export class TaskManager {
   /** What a run did, to check the agent's noop mark against (shared/quiet.ts). */
   private runEvidence(row: TaskRow, flags: TurnFlags, status: TaskStatus): RunEvidence {
     return {
-      scheduleId: row.schedule_id,
+      timed: this.isTimedRun?.(row.id) ?? false,
       status,
       prUrl: row.pr_url,
       sawPr: flags.sawPr,

@@ -10,7 +10,6 @@ import type { Hub } from "./hub.js"
 import type { Artifacts } from "./artifacts.js"
 import { artifactIdIn, localPath, webLink, type ComputerOpener, type OpenTarget } from "./openOnComputer.js"
 import type { StoredUpload, Uploads } from "./uploads.js"
-import type { Scheduler } from "./scheduler.js"
 import { CAPTAIN_WAIT_DEFAULT_SECONDS, CAPTAIN_WAIT_MAX_SECONDS, type CaptainManager } from "./captains.js"
 import { repoViewResult } from "./captainRepo.js"
 import type { HookEngine } from "./hooks.js"
@@ -22,7 +21,7 @@ import { DEFAULT_SETTINGS, captainIcon, type SettingsStore } from "./settings.js
 import { SETTINGS_GROUPS, changeLine, type SettingsGroup, type SettingsTools } from "./settingsTools.js"
 import { ProjectNotes, SUGGESTION_ACTIONS, MAX_NOTE_CHARS, type SuggestionAction } from "./notes.js"
 import { MAX_REASON_CHARS, NOTE_BUDGET_LIMITS } from "../shared/notes.js"
-import { BOX_SIZES, EFFORTS, PROJECT_BOX_LIMITS, TASK_STATUSES, type BoxFanout, type BoxSize, type CloudSpend, type Effort, type NoteSuggestion, type Project, type ProjectNote, type QueuedMessage, type Schedule, type ScheduleRun, type Task } from "../shared/types.js"
+import { BOX_SIZES, EFFORTS, PROJECT_BOX_LIMITS, TASK_STATUSES, type BoxFanout, type BoxSize, type CloudSpend, type Effort, type NoteSuggestion, type Project, type ProjectNote, type QueuedMessage, type Task } from "../shared/types.js"
 import { RUNPOD_GPU_GUIDE, RUNPOD_MACHINE_LIMITS, isGpuBox } from "../shared/runpod.js"
 import { GPU_PROVIDERS, gpuBoxProvider, type GpuProvider } from "../shared/gpu.js"
 import { VAST_GPU_GUIDE } from "../shared/vast.js"
@@ -75,7 +74,6 @@ export interface McpDeps {
   hub: Hub
   artifacts: Artifacts
   publicUrl: () => string
-  scheduler: Scheduler
   uploads: Uploads
   /** Optional so tests can build the server without it; then effort is fixed. */
   settings?: SettingsStore
@@ -227,7 +225,7 @@ const stayOpenSchema = z
 /**
  * The tools the Coordinator and project Captains use to run Box Yard.
  * A Captain caller is scoped on the server: Coordinator-only tools are not registered, and every
- * project, task, schedule, note, preview and artifact reference must belong to its own project.
+ * project, task, hook, note, preview and artifact reference must belong to its own project.
  */
 /** Rewrite tool and parameter descriptions with the configured owner name as tools are registered. */
 function nameOwnerInTools(server: McpServer, ownerName: string | undefined) {
@@ -339,7 +337,7 @@ function fanoutLine(f: BoxFanout): string {
 }
 
 export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coordinator" }): McpServer {
-  const { store, tasks, hub, artifacts, scheduler, uploads } = deps
+  const { store, tasks, hub, artifacts, uploads } = deps
   const server = new McpServer({ name: "boxyard", version: "0.1.0" })
   const ownerName = deps.settings?.get().ownerName
   const owner = (text: string) => withOwner(text, ownerName)
@@ -373,13 +371,6 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
     const t = byId ?? store.listTasks(scopeId ? { projectId: scopeId } : {}).find((x) => x.title.toLowerCase() === ref.toLowerCase())
     if (!t) throw new Error(`No task "${ref}"${scopeId ? " in this project" : ""}. Use list_tasks.`)
     return t
-  }
-  const schedule = (ref: string): Schedule => {
-    const s = scheduler.require(ref)
-    if (scopeId && s.projectId !== scopeId) {
-      throw outOfScope(s.projectId ? `schedule "${s.name}" belongs to another project` : `schedule "${s.name}" is a Coordinator schedule`)
-    }
-    return s
   }
   /**
    * Coordinator sees: status only (docs/identities.md). For a project whose identity says so, the Coordinator gets its
@@ -1049,7 +1040,6 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
       },
       safe(async (a: { project: string }) => {
         const p = project(a.project)
-        for (const s of store.listSchedules({ projectId: p.id })) await scheduler.remove(s.id)
         for (const t of store.listTasks({ projectId: p.id })) await tasks.deleteTask(t.id)
         await tasks.projectDeleted(p.id)
         deps.connectors?.projectDeleted(p.id)
@@ -1912,7 +1902,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
     "list_inbox",
     {
       description:
-        "Tasks waiting on Cody (questions) or ready for review (PRs), and failures. Quiet schedule runs (no-ops) never show here. PR states are checked with GitHub just before (prCheckedAt); one marked prUnverified may already be merged.",
+        "Tasks waiting on Cody (questions) or ready for review (PRs), and failures. Quiet runs (no-ops a time hook started) never show here. PR states are checked with GitHub just before (prCheckedAt); one marked prUnverified may already be merged.",
     },
     safe(async () => {
       const inbox = () => withoutQuiet(store.listTasks({ projectId: scopeId ?? undefined, status: ["needs_input", "pr_ready", "failed"] }))
@@ -2189,194 +2179,6 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
     )
   }
 
-  const when = (ts: number | null, tz: string) =>
-    ts === null ? null : new Date(ts).toLocaleString("en-US", { timeZone: tz, dateStyle: "medium", timeStyle: "short" })
-  const scheduleView = (s: Schedule) => ({
-    id: s.id,
-    name: s.name,
-    target: s.target,
-    project: s.projectId ? (store.getProject(s.projectId)?.name ?? s.projectId) : undefined,
-    cron: s.cron,
-    meaning: describeCron(s.cron),
-    timezone: s.timezone,
-    runs_on: s.runsOn,
-    enabled: s.enabled,
-    nextRun: when(s.nextRunAt, s.timezone),
-    lastRun: when(s.lastRunAt, s.timezone),
-    lastTask: s.lastTaskId ?? undefined,
-    lastSkipped: s.lastSkipReason ? (statusOnly(s.projectId) ? STATUS_ONLY_FIELD : s.lastSkipReason) : undefined,
-    runs: s.runCount,
-    catchUp: s.catchUp,
-    allowOverlap: s.allowOverlap,
-    prompt: statusOnly(s.projectId) ? undefined : s.prompt,
-  })
-
-  const runView = (r: ScheduleRun) => ({
-    id: r.id,
-    schedule: store.getSchedule(r.scheduleId)?.name ?? r.scheduleId,
-    status: r.status,
-    reason: r.reason,
-    dueAt: new Date(r.dueAt).toISOString(),
-    started: r.startedAt ? ago(r.startedAt) : undefined,
-    chatMessage: r.chatMessageId ?? undefined,
-    error: r.error ? (statusOnly(store.getSchedule(r.scheduleId)?.projectId) ? STATUS_ONLY_FIELD : r.error) : undefined,
-  })
-  const anyRunView = (r: Task | ScheduleRun) => ("scheduleId" in r && "dueAt" in r ? runView(r) : brief(r as Task))
-  const scheduleRunner = z.enum(RUNNERS).nullable().optional().describe('Persistent runner for this project schedule only: local is this computer, box is Upstash; null follows the project. Omit to keep the default/current choice. Coordinator schedules have no runner.')
-
-  server.registerTool(
-    "list_schedules",
-    {
-      description:
-        "List schedules (recurring jobs). Each has a target: \"project\" (starts a task in a project) or \"orchestrator\" (compatibility name for Coordinator schedules that inject a prompt into this chat). " +
-        "Filter by project, or by target; project: \"none\" and target: \"orchestrator\" both list only Coordinator schedules.",
-      inputSchema: { project: z.string().optional(), target: z.enum(["project", "orchestrator"]).optional() },
-    },
-    safe(async (a: { project?: string; target?: "project" | "orchestrator" }) => {
-      const orchestratorOnly = a.project?.toLowerCase() === "none" || a.target === "orchestrator"
-      if (scopeId) {
-        if (orchestratorOnly) throw outOfScope("Coordinator schedules belong to the Coordinator")
-        return ok(scheduler.list({ projectId: projectFilter(a.project), target: "project" }).map(scheduleView))
-      }
-      const list = scheduler.list({
-        projectId: a.project && !orchestratorOnly ? project(a.project).id : undefined,
-        target: orchestratorOnly ? "orchestrator" : a.target,
-      })
-      return ok(list.map(scheduleView))
-    }),
-  )
-
-  server.registerTool(
-    "create_schedule",
-    {
-      description:
-        "Create a recurring job of one of two kinds. " +
-        "PROJECT schedule (give `project`): every time the cron fires, a new task starts in that project with this prompt (plus a note on the previous run), following the project's runner unless runs_on is set; Cody can watch it live like any task. Use it for repo-specific recurring work: nightly test runs, dependency bumps, issue triage in one repo. " +
-        "COORDINATOR schedule (leave `project` out, or target: \"orchestrator\" for compatibility): every time the cron fires, the prompt is injected into this chat as \"[Scheduled: <name>] <prompt>\" and you handle it like a message from Cody, using your tools. No box is used. Use it for cross-project, digest, reminder or routing work: \"every morning summarize open PRs and anything waiting on me across all repos\", \"remind me to...\". If you're busy, it waits until your turn ends. " +
-        "cron is 5 fields (minute hour day-of-month month day-of-week) or @hourly/@daily/@weekly/@monthly. Write the prompt so it works on its own every run.",
-      inputSchema: {
-        project: z.string().optional().describe("Project id or name for a project schedule. Omit for a Coordinator schedule."),
-        runs_on: scheduleRunner,
-        target: z
-          .enum(["project", "orchestrator"])
-          .optional()
-          .describe('"project" or "orchestrator" (Coordinator schedule compatibility name). Defaults to "project" when `project` is given, otherwise "orchestrator".'),
-        name: z.string().min(1).max(120),
-        cron: z.string().describe('e.g. "0 9 * * 1-5" for weekdays at 9:00'),
-        prompt: z.string().min(1),
-        timezone: z.string().optional().describe("IANA zone like America/New_York. Defaults to the server's zone."),
-        catch_up: z.enum(["once", "skip"]).optional().describe("If runs were missed while Box Yard was down: run once to catch up (default) or skip."),
-        allow_overlap: z.boolean().optional().describe("Start a run even if the previous one is still going. Default false."),
-        enabled: z.boolean().optional(),
-      },
-    },
-    safe(
-      async (a: { project?: string; runs_on?: Runner | null; target?: "project" | "orchestrator"; name: string; cron: string; prompt: string; timezone?: string; catch_up?: "once" | "skip"; allow_overlap?: boolean; enabled?: boolean }) => {
-        if (scopeId && a.target === "orchestrator") throw outOfScope("Coordinator schedules belong to the Coordinator")
-        const projectId = projectFilter(a.project)
-        unsealed(projectId, "its schedule prompts are its content; ask its Captain to create the schedule")
-        return ok(
-          scheduleView(
-            await scheduler.create({
-              target: scopeId ? "project" : a.target,
-              projectId,
-              runsOn: a.runs_on,
-              name: a.name,
-              cron: a.cron,
-              prompt: a.prompt,
-              timezone: a.timezone,
-              catchUp: a.catch_up,
-              allowOverlap: a.allow_overlap,
-              enabled: a.enabled,
-            }),
-          ),
-        )
-      },
-    ),
-  )
-
-  server.registerTool(
-    "update_schedule",
-    {
-      description: "Change a schedule of either kind: rename, new cron/time zone/prompt, or pause (enabled: false) and resume it. A schedule's kind (project vs Coordinator) can't change; delete it and create a new one.",
-      inputSchema: {
-        schedule: z.string().describe("Schedule id or name"),
-        runs_on: scheduleRunner,
-        name: z.string().optional(),
-        cron: z.string().optional(),
-        prompt: z.string().optional(),
-        timezone: z.string().optional(),
-        catch_up: z.enum(["once", "skip"]).optional(),
-        allow_overlap: z.boolean().optional(),
-        enabled: z.boolean().optional(),
-      },
-    },
-    safe(
-      async (a: { schedule: string; runs_on?: Runner | null; name?: string; cron?: string; prompt?: string; timezone?: string; catch_up?: "once" | "skip"; allow_overlap?: boolean; enabled?: boolean }) => {
-        const s = schedule(a.schedule)
-        if (a.prompt !== undefined) unsealed(s.projectId, "its schedule prompts are its content; ask its Captain to change the prompt")
-        return ok(
-          scheduleView(
-            await scheduler.update(s.id, {
-              runsOn: a.runs_on,
-              name: a.name,
-              cron: a.cron,
-              prompt: a.prompt,
-              timezone: a.timezone,
-              catchUp: a.catch_up,
-              allowOverlap: a.allow_overlap,
-              enabled: a.enabled,
-            }),
-          ),
-        )
-      },
-    ),
-  )
-
-  server.registerTool(
-    "delete_schedule",
-    { description: "Delete a schedule (either kind). Tasks from past project runs stay.", inputSchema: { schedule: z.string().describe("Schedule id or name") } },
-    safe(async (a: { schedule: string }) => {
-      const s = schedule(a.schedule)
-      await scheduler.remove(s.id)
-      return ok(`Deleted schedule ${s.name}.`)
-    }),
-  )
-
-  server.registerTool(
-    "run_schedule_now",
-    {
-      description:
-        "Start a run of a schedule right now (doesn't change its next planned run). A project schedule starts a task; a Coordinator schedule queues its prompt into this chat (delivered after your current turn ends, so don't wait on it).",
-      inputSchema: { schedule: z.string() },
-    },
-    safe(async (a: { schedule: string }) => {
-      const s = schedule(a.schedule)
-      // Execution errors can contain the saved prompt or other private project content.
-      unsealed(s.projectId, "running its saved schedule uses its content; ask its Captain to start a run")
-      return ok(anyRunView(scheduler.runNow(s.id)))
-    }),
-  )
-
-  server.registerTool(
-    "list_schedule_runs",
-    {
-      description:
-        "Past runs of a schedule, newest first: tasks for a project schedule; for a Coordinator schedule, the injected chat messages with their status (queued, running, done, failed). " +
-        "Quiet runs (the agent found nothing to do and changed nothing) are included and marked quiet: true; pass include_quiet: false to leave them out.",
-      inputSchema: { schedule: z.string(), limit: z.number().int().min(1).max(100).optional(), include_quiet: z.boolean().optional() },
-    },
-    safe(async (a: { schedule: string; limit?: number; include_quiet?: boolean }) =>
-      ok(
-        scheduler
-          .runs(schedule(a.schedule).id, a.include_quiet === false ? 100 : (a.limit ?? 10))
-          .filter((r) => a.include_quiet !== false || !("outcome" in r && isQuietRun(r)))
-          .slice(0, a.limit ?? 10)
-          .map(anyRunView),
-      ),
-    ),
-  )
-
   const gpuPools = async () => {
     const gpu = (scopeId ? [ownProject()] : store.listProjects()).filter((p) => p.runner === "gpu")
     if (!gpu.length) return {}
@@ -2471,7 +2273,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
           "recommendation says whether there's room to raise localAgents (tasks running at once on this computer), when to hold, and when to lower it, with the value to set: a starting point that raises by at most 2 a step. " +
           (scopeId
             ? "Only the Coordinator changes localAgents; tell Cody when your project's local tasks are held back by it."
-            : "To keep local concurrency in line with the machine on a schedule, make a Coordinator schedule (create_schedule without a project, e.g. every 10 minutes) whose prompt calls machine_stats, then update_settings { localAgents } within the min and max Cody gave, and says nothing when nothing changes."),
+            : "To keep localAgents in line with the machine, agree a min and max with Cody, then create a global time hook (trigger time, action message_coordinator, e.g. cron */30 * * * *) whose prompt says: call machine_stats, follow its recommendation within that min and max with update_settings, and say nothing when it doesn't change."),
       },
       safe(async () => {
         const limits = tasks.poolLimits()
@@ -3091,6 +2893,9 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
       scope: h.projectId ? (store.getProject(h.projectId)?.name ?? h.projectId) : "global",
       enabled: h.enabled,
       on: `${h.trigger} (${TRIGGER_INFO[h.trigger].label})`,
+      ...(h.trigger === "time"
+        ? { cron: `${h.cron} (${describeCron(h.cron ?? "")})`, timezone: h.timezone ?? undefined, nextRun: h.nextRunAt ? new Date(h.nextRunAt).toISOString() : "off" }
+        : {}),
       action: h.action,
       taskTitle: statusOnly(h.projectId) ? undefined : (h.taskTitle ?? undefined),
       filters: !statusOnly(h.projectId) && Object.keys(h.filters).length ? h.filters : undefined,
@@ -3099,7 +2904,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
       maxFiresPerTask: h.maxFiresPerTask,
       template: h.template ?? undefined,
       createdBy: h.createdBy,
-      lastRun: h.lastRun ? `${h.lastRun.status} ${ago(h.lastRun.createdAt)} on ${h.lastRun.taskId ?? "?"}: ${statusOnly(h.projectId) || sealedHookRun(h.lastRun) ? STATUS_ONLY_FIELD : h.lastRun.result}` : undefined,
+      lastRun: h.lastRun ? `${h.lastRun.status} ${ago(h.lastRun.createdAt)} on ${h.lastRun.taskId ?? (h.lastRun.event === "time" ? "its schedule" : "?")}: ${statusOnly(h.projectId) || sealedHookRun(h.lastRun) ? STATUS_ONLY_FIELD : h.lastRun.result}` : undefined,
     })
     const runView = (r: HookRun) => ({
       at: new Date(r.createdAt).toISOString(),
@@ -3116,14 +2921,13 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
     })
     const filtersSchema = z
       .object({
-        project: z.string().optional().describe("Global hooks only: just this project's tasks"),
+        project: z.string().optional().describe("Global hooks only: just this project's tasks. A global time hook messages this project's Captain or creates its task here"),
         title_regex: z.string().max(300).optional().describe("Case-insensitive regex the task title must match"),
         prompt_regex: z.string().max(300).optional().describe("Case-insensitive regex the task prompt must match"),
-        sources: z.array(z.enum(HOOK_SOURCES)).optional().describe("Only tasks started by these: cody, captain, coordinator, schedule"),
+        sources: z.array(z.enum(HOOK_SOURCES)).optional().describe("Only tasks started by these: cody, captain, coordinator"),
         labels: z.array(z.string()).optional().describe("The PR must carry at least one of these labels"),
         exclude_labels: z.array(z.string()).optional().describe('Skip PRs with any of these labels, e.g. ["no-automerge"]'),
         include_drafts: z.boolean().optional().describe("Also fire for draft PRs (off by default)"),
-        include_quiet: z.boolean().optional().describe("schedule.run_finished: also fire for quiet no-op runs (off by default)"),
         include_agent_wakes: z
           .boolean()
           .optional()
@@ -3142,19 +2946,25 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
             labels: f.labels,
             excludeLabels: f.exclude_labels,
             includeDrafts: f.include_drafts,
-            includeQuiet: f.include_quiet,
             includeAgentWakes: f.include_agent_wakes,
           }
     const triggers = HOOK_TRIGGERS.map((t) => `${t} (${TRIGGER_INFO[t].description})`).join("; ")
     const actions = HOOK_ACTIONS.map((a) => `${a} (${ACTION_INFO[a].description})`).join("; ")
+    const cronArg = z
+      .string()
+      .max(200)
+      .optional()
+      .describe('trigger "time" only: when it fires, as a 5-field cron expression (minute hour day month weekday) or a macro like @daily, e.g. "0 9 * * 1-5" for weekdays at 09:00')
+    const timezoneArg = z.string().max(100).optional().describe('trigger "time" only: the IANA time zone the cron is read in, e.g. America/New_York. Default: the server\'s (BOXYARD_TIMEZONE)')
 
     server.registerTool(
       "create_hook",
       {
         description:
-          "Create a hook: an automation that runs when a task event happens, so routine follow-ups happen without anyone watching. " +
+          "Create a hook: an automation that runs when a task event happens, or on a clock (trigger time), so routine follow-ups and recurring work happen without anyone watching. " +
           `Triggers: ${triggers}. Actions: ${actions}. ` +
-          `The prompt is a template; ${HOOK_VARIABLES.map((v) => `{${v}}`).join(", ")} are filled in when it fires. ` +
+          `The prompt is a template; ${HOOK_VARIABLES.map((v) => `{${v}}`).join(", ")} are filled in when it fires (a time hook has no task, so only {project}). ` +
+          'Recurring work ("every morning", "each Monday", "hourly"): trigger time with a cron and a timezone, and the action message_captain (a project\'s Captain does it), message_coordinator (cross-project work for you) or create_task (a fresh task each time; its agent can finish with outcome "noop" when there was nothing to do, which stays quiet). ' +
           (scopeId
             ? "Your hooks always belong to your project. "
             : "Leave project out for a global hook (every project's tasks, optionally filtered with filters.project), or give project for a project hook its Captain manages. ") +
@@ -3172,6 +2982,8 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
           enabled: z.boolean().optional().describe("Default false"),
           allow_self_trigger: z.boolean().optional().describe("Let it fire on turns its own prompt started. Default false: leave it off unless the loop is intended."),
           max_fires_per_task: z.number().int().min(1).max(50).optional().describe("Most fires per task (default 3)"),
+          cron: cronArg,
+          timezone: timezoneArg,
         },
       },
       safe(
@@ -3187,6 +2999,8 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
           enabled?: boolean
           allow_self_trigger?: boolean
           max_fires_per_task?: number
+          cron?: string
+          timezone?: string
         }) => {
           const projectId = hookScope(a.project)
           unsealed(projectId, "its hook prompts, templates and filters are its content; ask its Captain to create the hook")
@@ -3206,6 +3020,8 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
               filters,
               allowSelfTrigger: a.allow_self_trigger,
               maxFiresPerTask: a.max_fires_per_task,
+              cron: a.cron,
+              timezone: a.timezone,
             })
             return ok(hookView(hook))
           }
@@ -3223,6 +3039,8 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
                 enabled: a.enabled ?? false,
                 allowSelfTrigger: a.allow_self_trigger,
                 maxFiresPerTask: a.max_fires_per_task,
+                cron: a.cron ?? null,
+                timezone: a.timezone ?? null,
                 createdBy: createdBy(),
               }),
             ),
@@ -3252,7 +3070,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
     server.registerTool(
       "update_hook",
       {
-        description: "Change a hook: rename it, turn it on or off (enabled), or change its trigger, filters, action, prompt or limits. Passing filters replaces all of them. A hook's scope (global vs project) can't change.",
+        description: "Change a hook: rename it, turn it on or off (enabled), or change its trigger, filters, action, prompt, limits, or a time hook's cron and timezone. Passing filters replaces all of them. A hook's scope (global vs project) can't change.",
         inputSchema: {
           hook: z.string().describe("Hook id or name"),
           name: z.string().min(1).max(120).optional(),
@@ -3264,6 +3082,8 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
           filters: filtersSchema,
           allow_self_trigger: z.boolean().optional(),
           max_fires_per_task: z.number().int().min(1).max(50).optional(),
+          cron: cronArg,
+          timezone: timezoneArg,
         },
       },
       safe(
@@ -3278,6 +3098,8 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
           filters?: FiltersArg
           allow_self_trigger?: boolean
           max_fires_per_task?: number
+          cron?: string
+          timezone?: string
         }) => {
           const h = hookRef(a.hook)
           if (a.prompt !== undefined || a.task_title !== undefined || a.filters !== undefined) {
@@ -3297,6 +3119,8 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller = { kind: "coord
                 filters,
                 allowSelfTrigger: a.allow_self_trigger,
                 maxFiresPerTask: a.max_fires_per_task,
+                cron: a.cron,
+                timezone: a.timezone,
               }),
             ),
           )

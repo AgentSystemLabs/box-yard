@@ -6,7 +6,7 @@ import { execFile } from "node:child_process"
 import { z } from "zod"
 import { selfUrl } from "./bind.js"
 import { browserBoundary, secureBrowserCookie } from "./browserBoundary.js"
-import { configProblems, qstashEnabled, redisEnabled, tildePath, type Config } from "./config.js"
+import { configProblems, redisEnabled, tildePath, type Config } from "./config.js"
 import { openDb, type DB } from "./db.js"
 import { transcriptHistoryRoutes } from "./transcriptHistory.js"
 import { Store, BadRequestError, ConflictError, NotFoundError, taskAgentCli } from "./store.js"
@@ -43,10 +43,7 @@ import { AgentLogins } from "./agentLogins.js"
 import { CREDENTIAL_KEYS, type CredentialKey } from "../shared/setup.js"
 import { startSelfHold, startSelfSnapshots } from "./backup.js"
 import { buildInfo } from "./build.js"
-import { Scheduler } from "./scheduler.js"
 import { heavyDevRoutes, seedHeavy } from "./mockHeavy.js"
-import { QStash, verifyQStashSignature } from "./qstash.js"
-import { describeCron, nextRuns, parseCron, isValidTimeZone } from "../shared/cron.js"
 import { HookStore } from "./hookStore.js"
 import { HookEngine } from "./hooks.js"
 import { HOOK_ACTIONS, HOOK_SOURCES, HOOK_TEMPLATES, HOOK_TRIGGERS } from "../shared/hooks.js"
@@ -129,7 +126,6 @@ const hookFilters = z.object({
   labels: labelList,
   excludeLabels: labelList,
   includeDrafts: z.boolean().optional(),
-  includeQuiet: z.boolean().optional(),
   includeAgentWakes: z.boolean().optional(),
 })
 
@@ -326,19 +322,6 @@ const schemas = {
   sideThreadResolve: z.object({ resolved: z.boolean().default(true) }),
   sideThreadRoute: z.object({ to: z.enum(["thread", "agent", "chat"]) }),
   login: z.object({ password: z.string() }),
-  schedule: z.object({
-    id: idSchema,
-    target: z.enum(["project", "orchestrator"]).optional(),
-    projectId: z.string().min(1).nullish(),
-    runsOn: z.enum(RUNNERS).nullish(),
-    name: z.string().trim().min(1).max(120),
-    cron: z.string().trim().min(1).max(200),
-    timezone: z.string().max(100).optional(),
-    prompt: z.string().trim().min(1).max(50_000),
-    enabled: z.boolean().optional(),
-    catchUp: z.enum(["once", "skip"]).optional(),
-    allowOverlap: z.boolean().optional(),
-  }),
   hook: z.object({
     projectId: z.string().min(1).nullable(),
     name: z.string().trim().min(1).max(120),
@@ -351,6 +334,8 @@ const schemas = {
     allowSelfTrigger: z.boolean().optional(),
     maxFiresPerTask: z.number().int().min(1).max(50).optional(),
     template: z.enum(HOOK_TEMPLATES).nullish(),
+    cron: z.string().trim().max(200).nullish(),
+    timezone: z.string().trim().max(100).nullish(),
   }),
   hookPatch: z.object({
     name: z.string().trim().min(1).max(120).optional(),
@@ -362,21 +347,13 @@ const schemas = {
     enabled: z.boolean().optional(),
     allowSelfTrigger: z.boolean().optional(),
     maxFiresPerTask: z.number().int().min(1).max(50).optional(),
+    cron: z.string().trim().max(200).nullish(),
+    timezone: z.string().trim().max(100).nullish(),
   }),
   hookTemplate: z.object({
     projectId: z.string().min(1).nullable(),
     template: z.string().min(1),
     enabled: z.boolean().optional(),
-  }),
-  schedulePatch: z.object({
-    runsOn: z.enum(RUNNERS).nullish(),
-    name: z.string().trim().min(1).max(120).optional(),
-    cron: z.string().trim().min(1).max(200).optional(),
-    timezone: z.string().max(100).optional(),
-    prompt: z.string().trim().min(1).max(50_000).optional(),
-    enabled: z.boolean().optional(),
-    catchUp: z.enum(["once", "skip"]).optional(),
-    allowOverlap: z.boolean().optional(),
   }),
 }
 
@@ -414,7 +391,6 @@ export interface BoxYard {
   orchestrator: Orchestrator
   captains: CaptainManager
   threads: SideThreads
-  scheduler: Scheduler
   settings: SettingsStore
   /** The Coordinator's get_settings / update_settings, on the Settings UI's save paths. */
   settingsTools: SettingsTools
@@ -467,7 +443,6 @@ export function createBoxYard(
     /** Tests: stand-ins for the SSH machines' transport (a fake ssh), this computer's ~/.ssh and SSH agent. */
     machines?: Pick<MachineServiceDeps, "transport" | "keys" | "sshBin" | "mock">
     webDir?: string
-    qstash?: QStash | null
     now?: () => number
     github?: TaskManagerDeps["github"]
     codexModelProbe?: TaskManagerDeps["codexModelProbe"]
@@ -735,7 +710,6 @@ export function createBoxYard(
     hub.broadcast({ type: "logins", logins: logins.list() })
     hub.broadcast({ type: "setup", status: setup.status() })
   })
-  const qstash = opts.qstash !== undefined ? opts.qstash : qstashEnabled(c) ? new QStash(c.qstashToken, c.qstashUrl) : null
   const mcpToken = randomBytes(24).toString("hex")
   // Claude sessions on this computer reach /mcp on the address we listen on (127.0.0.1 unless HOST is one IP).
   const mcpUrl = `${selfUrl(c.host, c.port)}/mcp`
@@ -743,7 +717,6 @@ export function createBoxYard(
   const handshakes = new McpHandshakes()
   const captains = new CaptainManager(c, store, hub, { url: mcpUrl, token: mcpToken, handshakes }, settings)
   const orchestrator = new Orchestrator(c, store, hub, { url: mcpUrl, token: mcpToken, handshakes }, settings)
-  const scheduler = new Scheduler({ config: c, store, tasks, hub, orchestrator, qstash, now: opts.now })
   const threads = new SideThreads(c, store, hub, settings, mcpUrl, (projectId) => (projectId ? captains.threadHost(projectId) : orchestrator.threadHost()))
   // A restart for an update waits for these: they run inside the server, so it would cut their replies off.
   const selfUpdate = new SelfUpdate({
@@ -833,7 +806,10 @@ export function createBoxYard(
     messageCoordinator: (content, meta) => void orchestrator.hookMessage(content, meta),
     ownerName: () => settings.get().ownerName,
     statusOnly: (projectId) => identities.statusOnly(projectId),
+    defaultTimezone: () => c.defaultTimezone,
+    now: opts.now,
   })
+  tasks.isTimedRun = (taskId) => hooks.createdByTimeHook(taskId)
   hooks.start()
   const notes = new ProjectNotes({
     store,
@@ -897,7 +873,7 @@ export function createBoxYard(
   app.use(browserBoundary(c))
   // JSON answers go out brotli/gzip-compressed (server/compress.ts); the SSE stream and other streams don't.
   app.use("/api", compressResponses())
-  app.use(express.json({ limit: "10mb", verify: (req, _res, buf) => void ((req as Request & { rawBody?: string }).rawBody = buf.toString("utf8")) }))
+  app.use(express.json({ limit: "10mb" }))
 
   // The Settings UI's saves. The Coordinator's update_settings goes through the same ones, side effects included.
   const saveSettings = (patch: unknown) => {
@@ -966,7 +942,6 @@ export function createBoxYard(
     server: () => ({
       timezone: { value: c.defaultTimezone, envVar: "BOXYARD_TIMEZONE" },
       maxUploadMb: { value: c.maxUploadMb, envVar: "BOXYARD_MAX_UPLOAD_MB" },
-      scheduler: { value: scheduler.mode, envVar: "QSTASH_TOKEN", note: "qstash when QSTASH_TOKEN is set, else local" },
       boxProvider: { value: setup.status().boxes.provider, envVar: "BOX_PROVIDER", note: "BOX_PROVIDER, else Upstash once an Upstash key is saved in Settings › Box providers › Upstash boxes" },
       localDir: { value: tildePath(c.localDir), envVar: "BOXYARD_LOCAL_DIR" },
     }),
@@ -977,26 +952,11 @@ export function createBoxYard(
   app.all(
     "/mcp",
     mcpHandler(
-      { store, tasks, hub, artifacts, publicUrl, scheduler, uploads, settings, settingsTools, captains, hooks, notes, coordinatorCompactionsDir: orchestrator.compactionsDir, defaultRunner: () => setup.defaultRunner(), defaultGpuProvider: () => setup.defaultGpuProvider(), identities, identityDetector, threads, machine, opener, connectors: connectors.store, machines: machineActions, turnPicks: (caller) => (caller.kind === "captain" ? captains.turnPicks(caller.projectId) : orchestrator.turnPicks) },
+      { store, tasks, hub, artifacts, publicUrl, uploads, settings, settingsTools, captains, hooks, notes, coordinatorCompactionsDir: orchestrator.compactionsDir, defaultRunner: () => setup.defaultRunner(), defaultGpuProvider: () => setup.defaultGpuProvider(), identities, identityDetector, threads, machine, opener, connectors: connectors.store, machines: machineActions, turnPicks: (caller) => (caller.kind === "captain" ? captains.turnPicks(caller.projectId) : orchestrator.turnPicks) },
       mcpToken,
       handshakes,
     ),
   )
-
-  // QStash calls this when a schedule is due. No login: the QStash signature is the auth.
-  app.post("/qstash/schedules/:id", express.text({ type: () => true, limit: "1mb" }), (req, res) => {
-    const id = String(req.params.id)
-    const raw = (req as Request & { rawBody?: string }).rawBody ?? (typeof req.body === "string" ? req.body : "")
-    const problem = verifyQStashSignature({
-      signature: req.header("upstash-signature"),
-      body: raw,
-      url: scheduler.qstashUrl(id),
-      keys: [c.qstashCurrentSigningKey, c.qstashNextSigningKey],
-    })
-    if (problem) return void res.status(401).json({ error: `QStash signature rejected: ${problem}` })
-    // 200 even when there is nothing to do, so QStash doesn't retry.
-    res.json({ result: scheduler.fireFromQStash(id) })
-  })
 
   app.get("/healthz", (_req, res) => {
     res.json({ ok: true, pid: process.pid })
@@ -1072,12 +1032,11 @@ export function createBoxYard(
       problems,
       pool: tasks.limits(),
       orchestratorBusy: orchestrator.busy,
-      scheduler: scheduler.mode,
       build: buildInfo(),
     }
   }
   // Text-to-speech keys appear only as set/unset plus where they come from.
-  const publicSettings = () => ({ defaultTimezone: c.defaultTimezone, scheduler: scheduler.mode, maxUploadMb: c.maxUploadMb, ttsKeys: ttsSettings.info().keys, localDir: tildePath(c.localDir) })
+  const publicSettings = () => ({ defaultTimezone: c.defaultTimezone, maxUploadMb: c.maxUploadMb, ttsKeys: ttsSettings.info().keys, localDir: tildePath(c.localDir) })
   api.get("/health", async (_req, res) => {
     await lookUpClis()
     res.json(health())
@@ -1118,7 +1077,6 @@ export function createBoxYard(
       "/api/agent-settings": settings.info(),
       "/api/settings": publicSettings(),
       "/api/notifications?limit=50": store.listNotifications(50),
-      "/api/schedules": scheduler.list({}),
       "/api/artifacts": store.listArtifacts({}),
       "/api/boxes": tasks.boxes(),
     }
@@ -1315,7 +1273,6 @@ export function createBoxYard(
     if (req.query.ifResting !== undefined && req.query.ifResting !== "1") throw new BadRequestError("ifResting must be 1")
     const release = req.query.ifResting === "1" ? captains.reserveRestingDeletion(id) : null
     try {
-      for (const s of store.listSchedules({ projectId: id })) await scheduler.remove(s.id)
       for (const t of store.listTasks({ projectId: id })) {
         // A parent's existing deletion cascade may already have removed this child.
         if (release && !store.getTaskRow(t.id)) continue
@@ -1602,43 +1559,6 @@ export function createBoxYard(
     } finally { release?.() }
   })
 
-  // ---- schedules
-  api.get("/schedules", (req, res) => {
-    const projectId = typeof req.query.projectId === "string" ? req.query.projectId : undefined
-    const target = req.query.target === "project" || req.query.target === "orchestrator" ? req.query.target : undefined
-    res.json(scheduler.list({ projectId, target }))
-  })
-  api.get("/schedule-runs", (_req, res) => {
-    res.json(store.listScheduleRuns({ limit: 300 }))
-  })
-  api.get("/schedules/preview", (req, res) => {
-    // Validate a cron + time zone and show the next runs, for the create form.
-    const cron = String(req.query.cron ?? "")
-    const timezone = String(req.query.timezone || c.defaultTimezone)
-    try {
-      if (!isValidTimeZone(timezone)) throw new Error(`Unknown time zone "${timezone}"`)
-      parseCron(cron)
-      res.json({ ok: true, description: describeCron(cron), next: nextRuns(cron, Date.now(), timezone, 5), timezone })
-    } catch (err) {
-      res.json({ ok: false, error: (err as Error).message, next: [], timezone })
-    }
-  })
-  api.post("/schedules", async (req, res) => {
-    res.status(201).json(await scheduler.create(parse(schemas.schedule, req.body)))
-  })
-  api.get("/schedules/:id/runs", (req, res) => {
-    res.json(scheduler.runs(req.params.id!))
-  })
-  api.patch("/schedules/:id", async (req, res) => {
-    res.json(await scheduler.update(req.params.id!, parse(schemas.schedulePatch, req.body)))
-  })
-  api.post("/schedules/:id/run", (req, res) => {
-    res.status(201).json(scheduler.runNow(req.params.id!))
-  })
-  api.delete("/schedules/:id", async (req, res) => {
-    await scheduler.remove(req.params.id!)
-    res.json({ ok: true })
-  })
   api.get("/settings", (_req, res) => {
     res.json(publicSettings())
   })
@@ -2322,7 +2242,6 @@ export function createBoxYard(
     orchestrator,
     captains,
     threads,
-    scheduler,
     settings,
     settingsTools,
     setup,
@@ -2343,8 +2262,7 @@ export function createBoxYard(
       if (setup.onThisComputer()) await setup.refreshLocal()
       await tasks.start()
       machine.start()
-      scheduler.start()
-      orchestrator.resumeScheduled()
+      orchestrator.resumeQueued()
       captains.resume()
       captains.startUpkeep()
       stopSnapshots = startSelfSnapshots(c, db)
@@ -2353,18 +2271,14 @@ export function createBoxYard(
         if (captains.anyBusy()) return true
         if (threads.anyBusy) return true
         if (store.listTaskRows({ status: ["queued", "starting", "working"] }).length) return true
-        // Without QStash nothing wakes a paused box for a schedule, so stay up for ones due soon.
-        if (!qstash) {
-          const soon = Date.now() + 15 * 60_000
-          if (store.listSchedules({}).some((x) => x.enabled && x.nextRunAt !== null && x.nextRunAt <= soon)) return true
-        }
+        // Nothing wakes a paused box for a time hook, so stay up for ones due soon.
+        if (hooks.timeHookDueBy(Date.now() + 15 * 60_000)) return true
         return false
       })
     },
     stop() {
       retro.stop()
       hooks.stop()
-      scheduler.stop()
       machine.stop()
       tasks.stop()
       captains.stop()

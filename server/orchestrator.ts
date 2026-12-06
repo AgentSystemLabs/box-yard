@@ -12,7 +12,7 @@ import { projectDefaultsLine, type ProjectDefaults } from "./projectDefaults.js"
 import { updatesBlock } from "./noticeBatch.js"
 import { DirectMessageDigests } from "./directMessageDigests.js"
 import { withOwner } from "../shared/owner.js"
-import type { Attachment, CaptainToolResult, ChatMessage, CompactionTaskSnapshot, ContextUsage, Effort, OrchestratorState, ScheduleRun, Task } from "../shared/types.js"
+import type { Attachment, CaptainToolResult, ChatMessage, CompactionTaskSnapshot, ContextUsage, Effort, OrchestratorState, Task } from "../shared/types.js"
 import { uploadsDir } from "./uploads.js"
 import { BadRequestError, queuedChatError, type QueuedChatChange } from "./store.js"
 import { compactThreshold, type SettingsStore } from "./settings.js"
@@ -71,7 +71,7 @@ const STOPPED_KEY = "orchestrator_stopped"
 const MAX_THRESHOLD_SHARE = 0.95
 
 /** Tools that create something, and the id prefix of what they create. */
-const CREATES: Record<string, string> = { create_task: "task", create_project: "prj", create_schedule: "sch" }
+const CREATES: Record<string, string> = { create_task: "task", create_project: "prj" }
 
 /** The id a create_* tool result names (the first id with the tool's prefix), or null. */
 export function createdId(tool: string, content: unknown): string | null {
@@ -160,8 +160,6 @@ export class Orchestrator {
   turnPicks: TurnPicks = NO_PICKS
   /** Set by stop(): the database closes right after, so a turn still winding down must not touch it. */
   private stopped = false
-  /** Model-only notes for queued scheduled runs, by run id. The queue itself lives in the schedule_runs table. */
-  private readonly runNotes = new Map<string, string>()
   private child: ChildProcess | null = null
   /** What `child` is running: only a turn can be stopped. */
   private childKind: RunKind | null = null
@@ -324,20 +322,10 @@ export class Orchestrator {
     return msg
   }
 
-  /**
-   * Queue a scheduled prompt (a `queued` schedule_runs row). It is injected into
-   * the chat once no turn is running, so two orchestrator turns never overlap.
-   */
-  enqueueScheduled(runId: string, notes?: string) {
-    if (notes) this.runNotes.set(runId, notes)
-    void this.drain()
-  }
-
-  /** On startup: runs that were mid-turn when the server stopped are failed; queued ones are delivered, and so are queued messages. */
-  resumeScheduled() {
-    for (const r of this.store.listScheduleRuns({ status: ["running"] })) this.finishScheduledRun(r.id, "Box Yard restarted before this run finished.")
+  /** On startup: messages queued when the server stopped are delivered. */
+  resumeQueued() {
     if (this.store.queuedChatIds().length) this.pending = true
-    if (this.pending || this.store.listScheduleRuns({ status: ["queued"], limit: 1 }).length) void this.drain()
+    if (this.pending) void this.drain()
   }
 
   /**
@@ -634,7 +622,7 @@ export class Orchestrator {
     this.running = true
     this.hub.broadcast({ type: "chat.busy", busy: true })
     try {
-      while (!this.stopped && (this.pending || this.wakeWanted || this.compactWanted || this.nextScheduledRun())) {
+      while (!this.stopped && (this.pending || this.wakeWanted || this.compactWanted)) {
         // A turn after a stopped one (for a message queued meanwhile): the chats showed idle from the Stop.
         if (this.stopShown) {
           this.stopShown = false
@@ -647,8 +635,6 @@ export class Orchestrator {
           this.pending = false
           this.wakeWanted = false
           await this.turn()
-        } else if (this.nextScheduledRun()) {
-          await this.scheduledTurn(this.nextScheduledRun()!)
         } else {
           this.wakeWanted = false
           await this.autoTurn()
@@ -664,39 +650,6 @@ export class Orchestrator {
       this.hub.broadcast({ type: "chat.busy", busy: false })
       this.publishState()
     }
-  }
-
-  /** The oldest queued scheduled run, if any. */
-  private nextScheduledRun() {
-    const queued = this.store.listScheduleRuns({ status: ["queued"] })
-    return queued.length ? queued[queued.length - 1]! : null
-  }
-
-  private finishScheduledRun(id: string, error?: string) {
-    const run = this.store.updateScheduleRun(id, { status: error ? "failed" : "done", error: error ?? null, finishedAt: Date.now() })
-    this.runNotes.delete(id)
-    this.hub.broadcast({ type: "schedule.run", run })
-  }
-
-  /** Inject a scheduled prompt into the chat as a labeled message and handle it like a message from Cody. */
-  private async scheduledTurn(queued: ScheduleRun) {
-    const msg = this.store.addChat("user", queued.prompt, { scheduleId: queued.scheduleId, scheduleRunId: queued.id })
-    this.hub.broadcast({ type: "chat.message", message: msg })
-    const run = this.store.updateScheduleRun(queued.id, { status: "running", startedAt: Date.now(), chatMessageId: msg.id })
-    this.hub.broadcast({ type: "schedule.run", run })
-    // This message is answered by this turn, not by Cody's next one.
-    this.store.setKv("orchestrator_last_turn_at", String(Date.now() + 1))
-    const notices = this.takeNotices()
-    const notes = this.runNotes.get(queued.id)
-    const prompt = [
-      updatesBlock("Box Yard updates since your last turn", notices),
-      queued.prompt,
-      `(${withOwner("This is a scheduled message from Box Yard, not a new message from Cody.", this.owner())} ${notes ?? ""} ${withOwner("Handle it as if Cody had sent it: do the work, and reply with what Cody should see.", this.owner())})`,
-    ]
-      .filter(Boolean)
-      .join("\n\n")
-    const result = await this.runPrompt(prompt, { trigger: "schedule", requestedAt: queued.dueAt })
-    this.finishScheduledRun(queued.id, result.ok ? undefined : result.error.slice(0, 500))
   }
 
   private owner(): string {
@@ -1101,7 +1054,7 @@ export class Orchestrator {
           return
         }
         if (msg.type === "user" && Array.isArray(msg.message?.content)) {
-          // A create_* result names the new task/project/schedule; the chat's tool line links to it.
+          // A create_* result names the new task or project; the chat's tool line links to it.
           // A Captain tool's result keeps the project and the Captain's reply, shown when the line is expanded.
           for (const b of msg.message.content) {
             const m = b?.type === "tool_result" && !b.is_error ? created.get(b.tool_use_id) : undefined
