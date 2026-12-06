@@ -628,7 +628,7 @@ function TaskMenu({
                     setOpen(false)
                   }}
                 >
-                  <Square className="h-3 w-3 fill-current" aria-hidden /> Stop task
+                  <Square className="h-3 w-3 fill-current" aria-hidden /> Stop
                 </button>
               )}
               <button
