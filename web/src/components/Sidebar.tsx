@@ -20,6 +20,7 @@ import { pinProject, unpinProject, useBarPins, useChatProjectFilter } from "../l
 import {
   DOUBLE_CLICK_MS,
   DOUBLE_TAP_MS,
+  DONE_PAGE,
   WAITING_CAP,
   WAITING_FOLD,
   cappedRows,
@@ -42,16 +43,19 @@ import {
   runningFigure,
   runningLabel,
   setPickedRow,
+  showMoreDone,
   setSidebarCollapsed,
   sidebarGroups,
   sidebarSelection,
   takeRowClick,
   taskKey,
+  toggleDoneList,
   toggleSidebarFold,
   toggleTreeFold,
   treeHidden,
   unfoldRowPath,
   unfoldSidebarGroup,
+  useDoneLists,
   usePickedRow,
   useSidebarFolds,
   useSidebarReveal,
@@ -398,6 +402,7 @@ export const Sidebar = memo(function Sidebar({ rail = false, drawer = false, onE
   const { current, chatHidden, overlay } = useLookedAt()
   const folds = useSidebarFolds()
   const treeFolds = useTreeFolds()
+  const doneLists = useDoneLists()
   const picked = usePickedRow()
   const inbox = useInboxCount()
   const pick = usePick(drawer)
@@ -410,8 +415,8 @@ export const Sidebar = memo(function Sidebar({ rail = false, drawer = false, onE
   const emptyId = useId()
 
   const all = useMemo(
-    () => sidebarGroups(projects.data ?? [], tasks.data ?? [], pins, { current, closing }),
-    [projects.data, tasks.data, pins, current, closing],
+    () => sidebarGroups(projects.data ?? [], tasks.data ?? [], pins, { current, closing, doneShown: doneLists }),
+    [projects.data, tasks.data, pins, current, closing, doneLists],
   )
   // A task update changes one task: everything else stays the same objects, so only its row re-renders.
   const groups = { shown: useKept(all.shown, keepGroups), others: useKept(all.others, keepGroups) }
@@ -437,12 +442,15 @@ export const Sidebar = memo(function Sidebar({ rail = false, drawer = false, onE
       }
     }
     for (const g of groups.shown) add(g.rows, g.project.id)
+    // An open "Done" list's rows, while their project is unfolded: a done task opened from one is drawn selected there.
+    const done = new Set(rail ? [] : groups.shown.flatMap((g) => (folds[g.project.id] ? [] : g.done.map((r) => r.task.id))))
     // The rail lists no tasks, so there an open task's project is where it is "inside". A hidden chat isn't behind.
     const selection = sidebarSelection({
       centre: current,
       panel: overlay,
       picked,
       waiting: new Set(rail ? [] : waiting.shown.map((r) => r.task.id)),
+      done,
       projectOf,
       folds: rail ? Object.fromEntries(groups.shown.map((g) => [g.project.id, true as const])) : folds,
       hiddenIn: rail ? undefined : treeHidden(groups.shown, treeFolds),
@@ -535,7 +543,7 @@ export const Sidebar = memo(function Sidebar({ rail = false, drawer = false, onE
       const id = reveal.opened
       // A task the list doesn't know yet (still loading, or just started) waits for it.
       if (!tasks.data?.some((t) => t.id === id)) return
-      const isRow = (k: string | null) => k === taskKey(id, "project") || k === taskKey(id, "waiting")
+      const isRow = (k: string | null) => k === taskKey(id, "project") || k === taskKey(id, "waiting") || k === taskKey(id, "done")
       if (!isRow(selection.selected)) {
         // Unfolded, the list draws again and this runs again, its row on screen.
         const path = rowPath(groups.shown, id)
@@ -863,10 +871,12 @@ const ProjectGroup = memo(function ProjectGroup({ group, folded, treeFolds, sele
   const state = mark(selection, captainKey(project.id), project.id)
   const tasksId = `sidebar-tasks-${project.id}`
   const nameId = useId()
+  /** Its tasks' list holds its live rows and, below them, its "Done" row once it has a done task. */
+  const listed = rows.length > 0 || group.doneTotal > 0
   return (
     <div data-sidebar-group={project.id} className="pt-1">
       <div
-        {...treeItem(captainKey(project.id), 1, nameId, { expanded: rows.length ? !folded : null, current: state === "selected" })}
+        {...treeItem(captainKey(project.id), 1, nameId, { expanded: listed ? !folded : null, current: state === "selected" })}
         className={cx("flex items-center rounded-lg transition", FOCUS, state === "selected" ? SELECTED : cx("hover:bg-zinc-900", state === "inside" && INSIDE))}
       >
         <button
@@ -901,7 +911,7 @@ const ProjectGroup = memo(function ProjectGroup({ group, folded, treeFolds, sele
         <ProjectSettingsButton id={project.id} name={project.name} bright={state === "selected"} />
         <PinButton id={project.id} name={project.name} pinned={group.pin === "pinned"} bright={state === "selected"} />
       </div>
-      {!folded && rows.length > 0 && (
+      {!folded && listed && (
         <div id={tasksId} role="group" aria-label={`${project.name} tasks`} className={cx("space-y-px pt-px", PROJECT_TASKS)}>
           {rows.map((r) =>
             r.kids ? (
@@ -910,9 +920,69 @@ const ProjectGroup = memo(function ProjectGroup({ group, folded, treeFolds, sele
               <TaskRow key={r.task.id} row={r} spot="project" selected={selection.selected === taskKey(r.task.id, "project")} onPick={pick.task} />
             ),
           )}
+          {group.doneTotal > 0 && <RecentDone project={project} rows={group.done} total={group.doneTotal} selection={selection} onPick={pick.task} />}
         </div>
       )}
     </div>
+  )
+})
+
+/** The tree's keys for a project's "Done" row and its "Show more". */
+const doneHeadKey = (projectId: string) => `done:${projectId}`
+const doneMoreKey = (projectId: string) => `done-more:${projectId}`
+
+/**
+ * A project's done tasks, at the end of its list: one quiet "Done" row with their count, closed by default (in memory
+ * only, lib/sidebar.ts doneLists). Open, the newest done first (DONE_PAGE of them, a page more for each "Show more"),
+ * as one-line task rows at its tasks' indent; a click opens one as any row does. Only top-level tasks: a done task's
+ * sub-tasks are reached from it. It's a disclosure, not a mode: the live rows above never change.
+ */
+const RecentDone = memo(function RecentDone({ project, rows, total, selection, onPick }: { project: SidebarGroup["project"]; rows: SidebarRow[]; total: number; selection: Selection; onPick: Pick["task"] }) {
+  const open = rows.length > 0
+  const headId = useId()
+  const moreId = useId()
+  const listId = `sidebar-done-${project.id}`
+  const more = Math.min(DONE_PAGE, total - rows.length)
+  return (
+    <>
+      <div {...treeItem(doneHeadKey(project.id), 2, headId, { expanded: open })} className={cx("rounded-lg", FOCUS)}>
+        <button
+          type="button"
+          onClick={() => toggleDoneList(project.id)}
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          {...OPEN_TOGGLE_PART}
+          id={headId}
+          title={open ? "Hide its done tasks" : "Show its recent done tasks, newest first"}
+          data-testid="sidebar-done"
+          className={cx(ROW_BOX, NEST_PAD, "grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-2.5 text-xs text-zinc-500 hover:bg-zinc-900 hover:text-zinc-300")}
+        >
+          <span className="grid place-items-center" aria-hidden>
+            {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          </span>
+          <span className="min-w-0 truncate">
+            Done <span className="text-zinc-600 tabular-nums">{total}</span>
+            <span className="sr-only"> {total === 1 ? "task" : "tasks"}</span>
+          </span>
+        </button>
+      </div>
+      {open && (
+        <div id={listId} role="group" aria-label={`${project.name} done tasks`} className="space-y-px">
+          {rows.map((r) => (
+            <TaskRow key={r.task.id} row={r} spot="done" level={3} selected={selection.selected === taskKey(r.task.id, "done")} onPick={onPick} />
+          ))}
+          {more > 0 && (
+            <div {...treeItem(doneMoreKey(project.id), 3, moreId)} className={cx("rounded-lg", FOCUS)}>
+              <button type="button" onClick={() => showMoreDone(project.id)} {...openPart(moreId)} className={cx(ROW, NEST_PAD, "text-xs text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200")}>
+                <span className="w-5 shrink-0" aria-hidden />
+                Show {more} more
+                <span className="sr-only"> done {more === 1 ? "task" : "tasks"}, of {total - rows.length}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
   )
 })
 
@@ -1022,7 +1092,7 @@ function PrName({ task }: { task: Task }) {
  * says its state, with a still dot when it works, asks or failed. A PR number links to GitHub beside the task button,
  * so each action has its own keyboard target.
  */
-export const TaskRow = memo(function TaskRow({ row, spot, selected, onPick, project }: { row: SidebarRow; spot: RowSpot; selected: boolean; onPick: Pick["task"]; project?: { name: string; color: Parameters<typeof projectColorStyle>[0]; icon?: string | null } }) {
+export const TaskRow = memo(function TaskRow({ row, spot, selected, onPick, project, level = 2 }: { row: SidebarRow; spot: RowSpot; selected: boolean; onPick: Pick["task"]; project?: { name: string; color: Parameters<typeof projectColorStyle>[0]; icon?: string | null }; level?: number }) {
   const { task, dim, meta, under } = row
   const label = stateLabel(task)
   const prMeta = Boolean(task.prUrl)
@@ -1033,7 +1103,7 @@ export const TaskRow = memo(function TaskRow({ row, spot, selected, onPick, proj
   const parent = under !== undefined ? ` · sub-task of ${under}` : ""
   return (
     <div
-      {...(tree ? treeItem(taskKey(task.id, spot), 2, id, { current: selected, action: closable }) : undefined)}
+      {...(tree ? treeItem(taskKey(task.id, spot), level, id, { current: selected, action: closable }) : undefined)}
       className={cx("flex items-center rounded-lg transition", tree && FOCUS, selected ? SELECTED : dim ? "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-300" : "text-zinc-300 hover:bg-zinc-900")}
     >
       <button
@@ -1049,8 +1119,8 @@ export const TaskRow = memo(function TaskRow({ row, spot, selected, onPick, proj
           "grid min-w-0 flex-1 content-center items-center gap-x-2.5 py-1",
           prMeta || !meta ? "grid-cols-[1.25rem_minmax(0,1fr)]" : "grid-cols-[1.25rem_minmax(0,1fr)_auto]",
           // Under a project, a task's icon sits past the chevron's column and its list's indent (NEST_PAD): in the
-          // sidebar, under the project's name; in the rail's tree, which sets none, under its tile.
-          spot === "project" && NEST_PAD,
+          // sidebar, under the project's name; in the rail's tree, which sets none, under its tile. Its "Done" list's too.
+          spot !== "waiting" && NEST_PAD,
         )}
       >
         <TaskRowTitle title={task.title} status={task.status} />
