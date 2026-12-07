@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { cx } from "./ui"
+import { focusables } from "./Modal"
 
 /** The gap to the screen's edges, and to its button. */
 const EDGE = 8
@@ -78,8 +79,8 @@ export const POPOVER_CARD = "fixed z-40 max-w-[calc(100vw-1rem)] overscroll-cont
 
 /**
  * A non-modal panel beside `anchor`, for content of its own (a menu of plain rows is MessageMenu). Escape closes it
- * and focuses `returnFocus` (the button, by default). A press elsewhere, or Tab out of it, closes it and leaves the
- * focus where it went. `left` places it (its left edge under the button's by default); `want` is useAnchoredPlace's.
+ * and focuses `returnFocus` (the button, by default), as Tab past either end does. A press elsewhere closes it and
+ * leaves the focus where it went. `left` places it (its left edge under the button's by default); `want` is useAnchoredPlace's.
  * `onShown` says it's placed and visible, so the focus can move into it.
  */
 export function Popover({
@@ -127,13 +128,19 @@ export function Popover({
       style={style}
       onKeyDown={(e) => {
         onKeyDown?.(e)
-        if (e.defaultPrevented || e.key !== "Escape") return
+        if (e.defaultPrevented) return
+        if (e.key === "Tab") {
+          // Tab past its last control, or Shift+Tab past its first, leaves it for its button.
+          const all = panel.current ? focusables(panel.current) : []
+          const edge = e.shiftKey ? all[0] : all.at(-1)
+          if (all.length && document.activeElement !== edge) return
+        } else if (e.key !== "Escape") return
         e.preventDefault()
         e.stopPropagation()
         onClose()
         ;(returnFocus ?? anchor)()?.focus({ preventScroll: true })
       }}
-      // Tab past its last control (or anything else that moves the focus out of it) closes it.
+      // Anything else that moves the focus out of it (a click on another control) closes it.
       onBlur={(e) => {
         const to = e.relatedTarget as Node | null
         if (to && !panel.current?.contains(to) && !anchor()?.contains(to)) closeRef.current()
