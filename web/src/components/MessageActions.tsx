@@ -15,7 +15,7 @@
 // Selecting text in a long message while its pills or bar are out puts them away: a passage has its own actions, Ask
 // and Create task (SelectionToTask.tsx). All are placed inside the message (no portal) and show and hide at once, with
 // no fade. Text stays selectable: nothing here sets user-select on it or handles a long press. Copy says "Copied" in place.
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, type SyntheticEvent } from "react"
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject, type SyntheticEvent } from "react"
 import { createPortal } from "react-dom"
 import { Check, Copy, Reply, type LucideIcon } from "lucide-react"
 import { useReplyTo } from "./SideThread"
@@ -24,6 +24,7 @@ import { copyText } from "../lib/clipboard"
 import { onSuspend } from "../lib/resume"
 import { toast } from "../lib/toast"
 import { COPIED_MS, LineIcon, TAP_AREA, cx } from "./ui"
+import { POPOVER_CARD, useAnchoredPlace, useOutsidePress } from "./Popover"
 
 /**
  * The classes for the element a MessageActions sits in (a bubble, a reply, a notice card): the hover group and the
@@ -734,31 +735,11 @@ export interface MenuItem {
  */
 export function MessageMenu({ trigger, items, onClose, label = "Message actions", className, tall = false }: { trigger: RefObject<HTMLElement | null>; items: MenuItem[]; onClose: () => void; label?: string; className?: string; tall?: boolean }) {
   const panel = useRef<HTMLDivElement>(null)
-  const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" })
+  const anchor = useCallback(() => trigger.current, [trigger])
+  // Its right edge under the button's.
+  const { style } = useAnchoredPlace(anchor, panel, (t, el) => t.right - el.offsetWidth)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
-
-  useLayoutEffect(() => {
-    const place = () => {
-      const t = trigger.current?.getBoundingClientRect()
-      const el = panel.current
-      if (!t || !el) return
-      const vw = document.documentElement.clientWidth || window.innerWidth
-      const left = Math.max(8, Math.min(t.right - el.offsetWidth, vw - 8 - el.offsetWidth))
-      const below = window.innerHeight - t.bottom - 12
-      const above = t.top - 12
-      // Its full height, not what a cap left it: a menu that scrolls still goes where it has the most room.
-      const height = el.scrollHeight
-      setStyle(height > below && above > below ? { left, bottom: window.innerHeight - t.top + 4, maxHeight: above } : { left, top: t.bottom + 4, maxHeight: below })
-    }
-    place()
-    window.addEventListener("resize", place)
-    window.addEventListener("scroll", place, true)
-    return () => {
-      window.removeEventListener("resize", place)
-      window.removeEventListener("scroll", place, true)
-    }
-  }, [trigger])
 
   const rows = () => [...(panel.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])]
 
@@ -768,15 +749,7 @@ export function MessageMenu({ trigger, items, onClose, label = "Message actions"
   }, [style.visibility])
 
   // A press anywhere else closes it; the ··· button toggles it itself.
-  useEffect(() => {
-    const down = (e: Event) => {
-      const t = e.target as Node
-      if (panel.current?.contains(t) || trigger.current?.contains(t)) return
-      closeRef.current()
-    }
-    document.addEventListener("pointerdown", down, true)
-    return () => document.removeEventListener("pointerdown", down, true)
-  }, [trigger])
+  useOutsidePress(panel, anchor, () => closeRef.current())
 
   const move = (e: KeyboardEvent) => {
     e.stopPropagation()
@@ -802,7 +775,7 @@ export function MessageMenu({ trigger, items, onClose, label = "Message actions"
       aria-label={label}
       style={style}
       onKeyDown={move}
-      className={cx("scroll-thin fixed z-40 w-max max-w-[calc(100vw-1rem)] min-w-48 overflow-y-auto overscroll-contain rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl shadow-black/50", className)}
+      className={cx(POPOVER_CARD, "scroll-thin w-max min-w-48 overflow-y-auto p-1.5", className)}
     >
       {items.map(({ icon: Icon, label, run, danger, hint, disabled, dialog, divider, badge, testId }) => (
         <Fragment key={label}>
