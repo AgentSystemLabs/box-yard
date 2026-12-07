@@ -373,6 +373,14 @@ export function ThreadView({
   // Open, aimed at the part of the chip that was pressed (undefined: the More menu's line).
   const [picking, setPicking] = useState<RunsAim | undefined | false>(false)
   const pickerChip = useRef<HTMLButtonElement>(null)
+  // The chip's part that was pressed (null: the More menu's line): the picker opens beside it.
+  const pickedFrom = useRef<HTMLElement | null>(null)
+  const openPicker = (aim: RunsAim | undefined, from: HTMLElement | null) => {
+    // A press on the part that opened it closes it.
+    const again = from !== null && picking === aim && pickedFrom.current === from
+    pickedFrom.current = from
+    setPicking(again ? false : aim)
+  }
   const pick = (next: ThreadPicks) => {
     setPicking(false)
     if (thread) configure.mutate(next)
@@ -683,11 +691,11 @@ export function ThreadView({
         label={thread || reply ? "Reply in this thread" : quoted ? "Ask about the highlighted text" : "Ask about this task"}
         panelRef={pane}
         className={cx(COMPOSER_FOOTER, "px-3", column)}
-        tools={<ThreadPicker chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={(aim) => setPicking(aim)} buttonRef={pickerChip} />}
-        toolsMenu={<ThreadPickerLine chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={() => setPicking(undefined)} />}
+        tools={<ThreadPicker chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={openPicker} buttonRef={pickerChip} />}
+        toolsMenu={<ThreadPickerLine chat={chat} tool={0} picks={picks} runs={thread?.runs} onOpen={() => openPicker(undefined, null)} />}
         toolSlots={THREAD_TOOLS}
       />
-      {picking !== false && <RunsPanel aim={picking} picks={picks} now={runs} onPick={(p) => pick(p as ThreadPicks)} onClose={() => setPicking(false)} returnFocus={() => (pickerChip.current?.checkVisibility?.() ?? true ? pickerChip.current : input.current)} />}
+      {picking !== false && <RunsPanel key={picking ?? "menu"} aim={picking} anchor={() => pickedFrom.current} picks={picks} now={runs} onPick={(p) => pick(p as ThreadPicks)} onClose={() => setPicking(false)} returnFocus={() => ((pickedFrom.current ?? pickerChip.current)?.checkVisibility?.() ?? true ? (pickedFrom.current ?? pickerChip.current) : input.current)} />}
     </div>
   )
 }
