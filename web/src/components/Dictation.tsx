@@ -26,7 +26,7 @@ export function MicButton({ machine, touch, onFocusInput }: { machine: Dictation
       type="button"
       variant="ghost"
       size="sm"
-      className={cx("h-11 w-11 shrink-0 touch-none !p-0 select-none pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:min-h-0 pointer-fine:@min-[32rem]/composer:w-8 pointer-fine:@min-[32rem]/composer:min-w-0", on && "bg-red-500/15 !text-red-400 hover:bg-red-500/25")}
+      className={cx("h-11 w-11 shrink-0 touch-none !p-0 select-none pointer-fine:h-8 pointer-fine:min-h-0 pointer-fine:w-8 pointer-fine:min-w-0", on && "bg-red-500/15 !text-red-400 hover:bg-red-500/25")}
       title={label}
       aria-label={label}
       aria-pressed={on}

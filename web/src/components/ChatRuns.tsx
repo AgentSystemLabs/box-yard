@@ -126,10 +126,10 @@ export function useChatRunsView(scope: ChatRunsScope | null): ChatRunsView | nul
   }, [scope?.kind, taskKey, coordinator, captain, name])
 }
 
-/** A part's press: 44px tall under a finger; 32px with a mouse in a box 32rem or wider. */
+/** A part's press: 44px tall under a finger; 32px with a mouse. */
 const PART =
   "inline-flex h-11 shrink-0 items-center justify-center gap-1 rounded-md text-xs whitespace-nowrap hover:bg-zinc-800 hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-yard-500/60 focus-visible:outline-none " +
-  "pointer-fine:@min-[32rem]/composer:h-8"
+  "pointer-fine:h-8"
 
 /**
  * The readout on the composer's row. `widths`: from which box width each form shows (lib/composerRow.ts's plan).
@@ -144,7 +144,7 @@ export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; 
   const anchor = useCallback(() => opener.current, [])
   const returnFocus = useCallback(() => ((opener.current?.checkVisibility?.() ?? true) ? opener.current : icon.current), [])
   const close = useCallback(() => setAim(null), [])
-  if (!view) return <span aria-hidden data-testid="chat-runs-pending" className="h-11 w-11 shrink-0 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:w-8" />
+  if (!view) return <span aria-hidden data-testid="chat-runs-pending" className="h-11 w-11 shrink-0 pointer-fine:h-8 pointer-fine:w-8" />
   const Icon = HARNESS_ICON[view.harness]
   // From which width a part shows: the first form that has it.
   const from = (part: Part) => {
@@ -162,7 +162,7 @@ export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; 
   }
   return (
     <>
-      <span data-testid="chat-runs" title={view.title} className="inline-flex shrink-0 items-center pointer-fine:@min-[32rem]/composer:mr-1">
+      <span data-testid="chat-runs" title={view.title} className="inline-flex shrink-0 items-center pointer-fine:mr-1">
         <button
           ref={icon}
           type="button"
@@ -171,7 +171,7 @@ export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; 
           aria-haspopup="dialog"
           aria-expanded={aim === "harness"}
           onClick={open("harness")}
-          className={cx(PART, "min-w-11 px-1.5 pointer-fine:@min-[32rem]/composer:min-w-8", tone)}
+          className={cx(PART, "min-w-11 px-1.5 pointer-fine:min-w-8", tone)}
         >
           <Icon className={cx("h-3.5 w-3.5 shrink-0", view.picked ? "text-yard-400" : "text-zinc-500")} aria-hidden />
           <span aria-hidden className={onRow(from("harness"))}>{harness}</span>
