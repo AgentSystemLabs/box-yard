@@ -571,7 +571,7 @@ export function Composer({
             onChange={(e) => {
               setValue(e.target.value)
               picks.onCaret()
-              github.onCaret()
+              github.onCaret((e.nativeEvent as InputEvent).inputType)
               sendTo.onCaret()
             }}
             onSelect={() => { picks.onCaret(); github.onCaret(); sendTo.onCaret() }}
