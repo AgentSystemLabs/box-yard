@@ -8,7 +8,7 @@
 //   Continue with another agent: same task, a new CLI session with a recap), only between turns.
 // The words shorten as the box narrows (lib/composerRow.ts `runs`): the harness's name goes first, then the effort,
 // then the model, down to the harness's icon; their titles and names always say all of it.
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState, type MouseEvent } from "react"
 import { AGENT_CLI_LABEL, AGENT_CLI_SHORT, CODEX_EFFORTS, type AgentCli } from "../../../shared/agentCli"
 import { EFFORT_LABEL } from "../../../shared/models"
 import { modelName } from "../../../shared/modelName"
@@ -139,6 +139,11 @@ const PART =
 export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; view: ChatRunsView | null; widths: readonly number[] }) {
   const [aim, setAim] = useState<RunsAim | null>(null)
   const icon = useRef<HTMLButtonElement>(null)
+  // The part that was pressed: the picker opens beside it, and the focus goes back to it.
+  const opener = useRef<HTMLElement | null>(null)
+  const anchor = useCallback(() => opener.current, [])
+  const returnFocus = useCallback(() => ((opener.current?.checkVisibility?.() ?? true) ? opener.current : icon.current), [])
+  const close = useCallback(() => setAim(null), [])
   if (!view) return <span aria-hidden data-testid="chat-runs-pending" className="h-11 w-11 shrink-0 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:w-8" />
   const Icon = HARNESS_ICON[view.harness]
   // From which width a part shows: the first form that has it.
@@ -149,6 +154,12 @@ export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; 
   const tone = view.picked ? "text-yard-200" : "text-zinc-400"
   const { harness, model, effort } = view.words
   const dot = <span aria-hidden className="text-xs text-zinc-600">·</span>
+  // A press on the part that opened the picker closes it (a press anywhere else closes it on its own).
+  const open = (part: RunsAim) => (e: MouseEvent<HTMLButtonElement>) => {
+    const again = aim === part && opener.current === e.currentTarget
+    opener.current = e.currentTarget
+    setAim(again ? null : part)
+  }
   return (
     <>
       <span data-testid="chat-runs" title={view.title} className="inline-flex shrink-0 items-center pointer-fine:@min-[32rem]/composer:mr-1">
@@ -158,7 +169,8 @@ export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; 
           data-testid="chat-runs-harness"
           aria-label={`${view.title}. Change the harness, model or effort`}
           aria-haspopup="dialog"
-          onClick={() => setAim("harness")}
+          aria-expanded={aim === "harness"}
+          onClick={open("harness")}
           className={cx(PART, "min-w-11 px-1.5 pointer-fine:@min-[32rem]/composer:min-w-8", tone)}
         >
           <Icon className={cx("h-3.5 w-3.5 shrink-0", view.picked ? "text-yard-400" : "text-zinc-500")} aria-hidden />
@@ -167,7 +179,7 @@ export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; 
         {model && (
           <span className={cx("inline-flex items-center", onRow(from("model")))}>
             {from("harness") !== null && <span className={onRow(from("harness"))}>{dot}</span>}
-            <button type="button" data-testid="chat-runs-model" aria-label={`Model: ${model}. Change it`} aria-haspopup="dialog" onClick={() => setAim("model")} className={cx(PART, "px-1", tone)}>
+            <button type="button" data-testid="chat-runs-model" aria-label={`Model: ${model}. Change it`} aria-haspopup="dialog" aria-expanded={aim === "model"} onClick={open("model")} className={cx(PART, "px-1", tone)}>
               {model}
             </button>
           </span>
@@ -175,25 +187,25 @@ export function ChatRunsButton({ scope, view, widths }: { scope: ChatRunsScope; 
         {effort && (
           <span className={cx("inline-flex items-center", onRow(from("effort")))}>
             {dot}
-            <button type="button" data-testid="chat-runs-effort" aria-label={`Effort: ${effort}. Change it`} aria-haspopup="dialog" onClick={() => setAim("effort")} className={cx(PART, "px-1 pointer-coarse:min-w-11", tone)}>
+            <button type="button" data-testid="chat-runs-effort" aria-label={`Effort: ${effort}. Change it`} aria-haspopup="dialog" aria-expanded={aim === "effort"} onClick={open("effort")} className={cx(PART, "px-1 pointer-coarse:min-w-11", tone)}>
               {effort}
             </button>
           </span>
         )}
       </span>
-      {aim && <ChatRunsSheet scope={scope} aim={aim} onClose={() => setAim(null)} returnFocus={() => icon.current} />}
+      {aim && <ChatRunsSheet key={aim} scope={scope} aim={aim} onClose={close} returnFocus={returnFocus} anchor={anchor} />}
     </>
   )
 }
 
-type SheetProps = { aim: RunsAim; onClose: () => void; returnFocus: () => HTMLElement | null }
+type SheetProps = { aim: RunsAim; onClose: () => void; returnFocus: () => HTMLElement | null; anchor: () => HTMLElement | null }
 
 function ChatRunsSheet({ scope, ...rest }: { scope: ChatRunsScope } & SheetProps) {
   return scope.kind === "task" ? <TaskRunsSheet task={scope.task} {...rest} /> : <ManagerRunsSheet projectId={scope.kind === "captain" ? scope.projectId : null} {...rest} />
 }
 
 /** The Coordinator's (`projectId` null) or a Captain's: Default is Settings › Coordinator's. */
-function ManagerRunsSheet({ projectId, aim, onClose, returnFocus }: { projectId: string | null } & SheetProps) {
+function ManagerRunsSheet({ projectId, aim, onClose, returnFocus, anchor }: { projectId: string | null } & SheetProps) {
   const coordinator = useOrchestratorState({ enabled: projectId === null }).data?.runs
   const captain = useCaptainState(projectId ?? "", { enabled: projectId !== null }).data?.runs
   const runs = projectId === null ? coordinator : captain
@@ -213,6 +225,7 @@ function ManagerRunsSheet({ projectId, aim, onClose, returnFocus }: { projectId:
   return (
     <RunsPanel
       aim={aim}
+      anchor={anchor}
       picks={runs?.picks ?? {}}
       now={runs?.runs ?? null}
       options={options}
@@ -230,7 +243,7 @@ function ManagerRunsSheet({ projectId, aim, onClose, returnFocus }: { projectId:
  * A task's: its own harness's models and efforts pin its next turns; Default clears them. Another harness continues
  * the task there after a confirm, only while it rests between turns.
  */
-function TaskRunsSheet({ task, aim, onClose, returnFocus }: { task: Task } & SheetProps) {
+function TaskRunsSheet({ task, aim, onClose, returnFocus, anchor }: { task: Task } & SheetProps) {
   const pins = useTaskPins()
   const continuation = useContinueTask()
   const clis = useHarnesses(task.agentCli)
@@ -257,5 +270,5 @@ function TaskRunsSheet({ task, aim, onClose, returnFocus }: { task: Task } & She
     })
     if (ok) continuation.mutate({ taskId: task.id, agent: harness, ...(p.model ? { model: p.model } : {}), ...(p.effort ? { effort: p.effort } : {}) })
   }
-  return <RunsPanel aim={aim} picks={picks} now={taskNow(task)} options={options} onClose={onClose} returnFocus={returnFocus} onPick={(p) => void pick(p)} />
+  return <RunsPanel aim={aim} anchor={anchor} picks={picks} now={taskNow(task)} options={options} onClose={onClose} returnFocus={returnFocus} onPick={(p) => void pick(p)} />
 }

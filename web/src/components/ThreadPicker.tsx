@@ -63,7 +63,7 @@ function effective(picks: ThreadPicks, defaults: ThreadRuns | undefined, runs: T
  * each its own press that opens the picker aimed at it (`onOpen`, RunsPanel, which the thread shows). `runs`: what the
  * started thread's next answer runs on (SideThread.runs).
  */
-export function ThreadPicker({ chat, tool, picks, runs, onOpen, buttonRef }: { chat: ThreadChat; tool: number; picks: ThreadPicks; runs?: ThreadRuns; onOpen: (aim?: RunsAim) => void; buttonRef?: Ref<HTMLButtonElement> }) {
+export function ThreadPicker({ chat, tool, picks, runs, onOpen, buttonRef }: { chat: ThreadChat; tool: number; picks: ThreadPicks; runs?: ThreadRuns; onOpen: (aim: RunsAim, from: HTMLElement) => void; buttonRef?: Ref<HTMLButtonElement> }) {
   const defaults = useThreadDefaults(chat).data
   const name = useModelName()
   const now = effective(picks, defaults, runs)
@@ -81,7 +81,7 @@ export function ThreadPicker({ chat, tool, picks, runs, onOpen, buttonRef }: { c
       <button
         ref={buttonRef}
         type="button"
-        onClick={() => onOpen("harness")}
+        onClick={(e) => onOpen("harness", e.currentTarget)}
         aria-haspopup="dialog"
         aria-label={`Harness: ${AGENT_CLI_SHORT[cli]}${from}. Change it`}
         title={`Runs on ${AGENT_CLI_SHORT[cli]}${now ? `, ${words}` : ""}${from}. Change the harness`}
@@ -90,13 +90,13 @@ export function ThreadPicker({ chat, tool, picks, runs, onOpen, buttonRef }: { c
         <Icon className={cx("h-3.5 w-3.5 shrink-0", picked ? "text-yard-400" : "text-zinc-500")} aria-hidden />
       </button>
       <span className={cx("inline-flex min-w-0 items-center", labelFrom(label))}>
-        <button type="button" onClick={() => onOpen("model")} aria-haspopup="dialog" aria-label={`Model: ${now ? name(now.harness, now.model) : "Default"}. Change it`} title="Change the model" className={cx(CHIP, "min-w-0 px-1", tone)}>
+        <button type="button" onClick={(e) => onOpen("model", e.currentTarget)} aria-haspopup="dialog" aria-label={`Model: ${now ? name(now.harness, now.model) : "Default"}. Change it`} title="Change the model" className={cx(CHIP, "min-w-0 px-1", tone)}>
           <span className="min-w-0 truncate">{now ? name(now.harness, now.model) : "Default"}</span>
         </button>
         {effort && (
           <>
             <span aria-hidden className="text-xs text-zinc-600">·</span>
-            <button type="button" onClick={() => onOpen("effort")} aria-haspopup="dialog" aria-label={`Effort: ${effort}. Change it`} title="Change the effort" className={cx(CHIP, "px-1", tone)}>
+            <button type="button" onClick={(e) => onOpen("effort", e.currentTarget)} aria-haspopup="dialog" aria-label={`Effort: ${effort}. Change it`} title="Change the effort" className={cx(CHIP, "px-1", tone)}>
               {effort}
             </button>
           </>
