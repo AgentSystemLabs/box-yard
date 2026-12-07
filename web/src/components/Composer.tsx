@@ -43,21 +43,25 @@ export interface ComposerHandle {
 export const COMPOSER_FOOTER =
   "sticky bottom-0 z-10 border-t border-zinc-900 bg-zinc-950/95 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur"
 
-/** The text's size and line height, at either container width. */
-const LINE = "text-base leading-6 @min-[32rem]/composer:text-sm @min-[32rem]/composer:leading-5"
+/**
+ * The text's size and line height. Every size in the box follows the pointer, never the box's width, so two chats side by
+ * side (a task and its thread column) are the same height: a finger gets 16px text (no zoom on focus) and 44px buttons,
+ * a mouse 14px text and 32px buttons, at every width.
+ */
+const LINE = "text-base leading-6 pointer-fine:text-sm pointer-fine:leading-5"
 /** The first line's offset; the `icon` slot takes it too, so the icon sits on that line. */
-const TEXT_TOP = "pt-3 @min-[32rem]/composer:pt-2.5"
+const TEXT_TOP = "pt-3 pointer-fine:pt-2.5"
 /** The text's box metrics, shared by the textarea and the history ghost drawn over it: one slim line at rest, in every chat. */
 const TEXT = `px-3 pb-1 ${TEXT_TOP} ${LINE}`
 
 /**
- * A button on the row: 44px (a finger's size) below 32rem, where lib/composerRow.ts counts it as one slot; a mouse gets
- * 32px from there (the min-* undo Button's own 44px floor, which only a wide window lifts). Tools passed in match it.
+ * A button on the row: 44px to a finger, one slot of lib/composerRow.ts; 32px to a mouse at every width (the min-* undo
+ * Button's own 44px floor, which only a wide window lifts). Tools passed in match it.
  */
 const TOOL =
-  "h-11 w-11 shrink-0 !p-0 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:min-h-0 pointer-fine:@min-[32rem]/composer:w-8 pointer-fine:@min-[32rem]/composer:min-w-0"
+  "h-11 w-11 shrink-0 !p-0 pointer-fine:h-8 pointer-fine:min-h-0 pointer-fine:w-8 pointer-fine:min-w-0"
 /** The 44px buttons sit edge to edge, which is what lib/composerRow.ts counts on; the mouse's 32px ones get a gap. */
-const TOOL_GAP = "gap-0 pointer-fine:@min-[32rem]/composer:gap-1"
+const TOOL_GAP = "gap-0 pointer-fine:gap-1"
 
 const NO_TAGS: TextTag[] = []
 
@@ -548,8 +552,8 @@ export function Composer({
           <DictationStatus machine={dictation} onFocusInput={focusInput} />
         </div>
         <div className="relative">
-          {/* Centred on the first line: 24px down below 32rem, 20px from there. */}
-          {target && <div data-testid="composer-target" className="absolute top-0 left-0 z-10 flex h-12 w-11 items-center justify-center @min-[32rem]/composer:h-10">{target}</div>}
+          {/* Centred on the first line: 24px down to a finger, 20px to a mouse. */}
+          {target && <div data-testid="composer-target" className="absolute top-0 left-0 z-10 flex h-12 w-11 items-center justify-center pointer-fine:h-10">{target}</div>}
           {Boolean(icon) && !target && (
             // The text's own line height and top padding, so the icon centres on its first line at either text size.
             <div data-testid="composer-icon" className={cx(LINE, TEXT_TOP, "absolute top-0 left-0 z-10 w-11")}>
@@ -641,7 +645,7 @@ export function Composer({
         {runTargets && <PickScope scoped={picks.scoped} />}
         {picks.conflict && <PickConflict text={picks.conflict} />}
         {/* One row at every width (lib/composerRow.ts): what doesn't fit folds into More, and Send never moves. */}
-        <div data-testid="composer-row" className="flex flex-nowrap items-center gap-1 px-1 pb-1 pointer-fine:@min-[32rem]/composer:px-1.5 pointer-fine:@min-[32rem]/composer:pb-1.5">
+        <div data-testid="composer-row" className="flex flex-nowrap items-center gap-1 px-1 pb-1 pointer-fine:px-1.5 pointer-fine:pb-1.5">
           <input
             ref={picker}
             type="file"

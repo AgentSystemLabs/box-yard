@@ -64,13 +64,13 @@ export function sessionCostView(scope: SpendScope, data: SpendBreakdown | undefi
 }
 
 /**
- * The figure on the row: 44px tall and at least as wide to a finger (and to a mouse below 32rem, as the row's buttons),
- * 32px from there. Muted, tabular, no motion. Before anything has loaded it holds one button's space, so the row doesn't
+ * The figure on the row: 44px tall and at least as wide to a finger, as the row's buttons,
+ * 32px to a mouse. Muted, tabular, no motion. Before anything has loaded it holds one button's space, so the row doesn't
  * shift when it comes.
  */
 export function SessionCostButton({ scope, view }: { scope: SpendScope; view: SessionCostView | null }) {
   const [open, setOpen] = useState(false)
-  if (!view) return <span aria-hidden data-testid="session-cost-pending" className="h-11 w-11 shrink-0 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:w-8" />
+  if (!view) return <span aria-hidden data-testid="session-cost-pending" className="h-11 w-11 shrink-0 pointer-fine:h-8 pointer-fine:w-8" />
   return (
     <>
       <button
@@ -82,7 +82,7 @@ export function SessionCostButton({ scope, view }: { scope: SpendScope; view: Se
         className={cx(
           "inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-1 text-xs whitespace-nowrap text-zinc-500 tabular-nums hover:bg-zinc-800 hover:text-zinc-200",
           // A mouse's smaller buttons keep their gap from it.
-          "pointer-fine:@min-[32rem]/composer:mr-1 pointer-fine:@min-[32rem]/composer:h-8 pointer-fine:@min-[32rem]/composer:min-w-0 pointer-fine:@min-[32rem]/composer:px-1.5",
+          "pointer-fine:mr-1 pointer-fine:h-8 pointer-fine:min-w-0 pointer-fine:px-1.5",
         )}
       >
         {view.text}

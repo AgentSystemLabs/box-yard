@@ -1,11 +1,11 @@
 /**
  * Keeps the composer's row of buttons on one line at every width: the buttons that don't fit fold into its More (⋯) menu.
  *
- * To a finger, and to a mouse below 32rem, every row button is 2.75rem wide (44px, a finger's size) and they sit edge
+ * To a finger every row button is 2.75rem wide (44px, a finger's size) and they sit edge
  * to edge inside the row's 0.25rem padding, with 0.25rem between the tools at its start and Send's group at its end.
  * Send's group (Expand, Stop, then Mic and Send edge to edge) keeps 0.25rem between its buttons, 0.5rem while Stop is
  * there, so a thumb doesn't take one for the other. `n` buttons then need a box of 2.75n + 0.75 rem plus that group's
- * gaps (`fitWidth`).
+ * gaps (`fitWidth`). A mouse's buttons are 2rem with 0.25rem gaps, never wider than that, so the same plan fits it too.
  * The least used fold first: the @ ! % pick buttons, then Send to (the text's ">" opens it too), then Expand, then the
  * tools (a task's Thread chip, a thread's picker, one at a time from the row's end), and last Attach, a phone's most
  * used. Mic (hold to talk), Stop and Send never fold. A tool with a text label gives the label up first, then folds.
