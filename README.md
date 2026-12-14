@@ -187,7 +187,7 @@ A task is not stuck on its first route. `send_to_task` accepts a new model and e
 | `queued` | Waiting for a box slot. |
 | `starting` | Its box is being prepared. |
 | `working` | A turn is running. |
-| `needs_input` | The agent asked you something. It shows in the sidebar's Waiting on you. |
+| `needs_input` | The agent asked you something. Find the task under its project or search for it. |
 | `waiting` | The agent is waiting on a reply from another agent. |
 | `idle` | The last turn ended and nothing is pending: the agent's work rests here, ready for your review. |
 | `pr_ready` | The agent opened a pull request. |
