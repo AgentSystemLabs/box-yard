@@ -311,7 +311,7 @@ function scoreIndexed(entry: IndexedItem, q: string, words: string[], ctx: RankC
 
 // ------------------------------------------------------------------ groups
 
-export type GroupKey = "waiting" | "working" | "recent" | "command" | "setting" | "task" | "subtask" | "pr" | "project" | "artifact" | "box"
+export type GroupKey = "working" | "recent" | "command" | "setting" | "task" | "subtask" | "pr" | "project" | "artifact" | "box"
 
 export interface PaletteGroup {
   key: GroupKey
@@ -324,7 +324,6 @@ export interface PaletteGroup {
 
 export const GROUP_LABEL: Record<GroupKey, string> = {
   // As the sidebar's list of the same tasks.
-  waiting: "Waiting on you",
   working: "Working",
   recent: "Recently viewed",
   command: "Commands",
@@ -338,7 +337,7 @@ export const GROUP_LABEL: Record<GroupKey, string> = {
 }
 
 /** Rows a group shows before "Show N more". Sub-tasks get few: a tree of them can share every word of its parent's title. */
-export const GROUP_CAP: Record<GroupKey, number> = { waiting: 5, working: 5, recent: 5, command: 4, setting: 3, task: 5, subtask: 3, pr: 5, project: 3, artifact: 3, box: 3 }
+export const GROUP_CAP: Record<GroupKey, number> = { working: 5, recent: 5, command: 4, setting: 3, task: 5, subtask: 3, pr: 5, project: 3, artifact: 3, box: 3 }
 /** With a prefix there is one group, so it gets more room. */
 export const SCOPED_CAP = 20
 
@@ -463,16 +462,12 @@ function commandsByUse(items: PaletteItem[], usage: Record<string, number> = {})
   return commands.sort((a, b) => lead(a) - lead(b) || (usage[b.key] ?? 0) - (usage[a.key] ?? 0) || order.get(a.key)! - order.get(b.key)!)
 }
 
-const WAITING: TaskStatus[] = ["needs_input", "pr_ready"]
 const WORKING: TaskStatus[] = ["working", "starting"]
 
-/** No query: tasks waiting on the owner, working tasks, recently viewed tasks and projects, then the most-used commands. No files. */
+/** No query: working tasks, recently viewed tasks and projects, then the most-used commands. No files. */
 function emptyQueryGroups(items: PaletteItem[], opts: RankOptions): PaletteGroup[] {
-  const tasks = items.filter((i) => i.kind === "task")
-  const byStatus = (statuses: TaskStatus[]) => tasks.filter((i) => i.taskStatus && statuses.includes(i.taskStatus)).sort(tieBreak)
-  const waiting = byStatus(WAITING)
-  const working = byStatus(WORKING)
-  const shown = new Set([...waiting, ...working].map((i) => i.key))
+  const working = items.filter((i) => i.kind === "task" && i.taskStatus && WORKING.includes(i.taskStatus)).sort(tieBreak)
+  const shown = new Set(working.map((i) => i.key))
   // Only the few remembered keys, not a map of every item.
   const wanted = new Set(opts.recent)
   const byKey = new Map(items.filter((i) => wanted.has(i.key)).map((i) => [i.key, i]))
@@ -481,7 +476,6 @@ function emptyQueryGroups(items: PaletteItem[], opts: RankOptions): PaletteGroup
     .filter((i): i is PaletteItem => Boolean(i) && (i!.kind === "task" || i!.kind === "project") && !shown.has(i!.key))
 
   const groups: PaletteGroup[] = []
-  if (waiting.length) groups.push(group("waiting", waiting, opts))
   if (working.length) groups.push(group("working", working, opts))
   if (recent.length) groups.push(group("recent", recent, opts))
   groups.push(group("command", commandsByUse(items, opts.usage), opts, 5))

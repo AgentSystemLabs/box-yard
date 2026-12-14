@@ -1,4 +1,4 @@
-// The left sidebar (components/Sidebar.tsx): the Coordinator, "Waiting on you", then each project (its row opens
+// The left sidebar (components/Sidebar.tsx): the Coordinator, then each project (its row opens
 // its Captain) and its open tasks: live ones, and resting ones waiting for Cody's review until Cody marks them done.
 // Which projects and rows it shows, in what order, each row's short meta, and which one row is drawn selected are pure,
 // so they are unit tested. Whether it's a full column, a rail, or a drawer is kept here too, for the shell and the chat
@@ -19,8 +19,6 @@ export interface SidebarRow {
   kids?: SidebarRow[]
   /** Over every sub-task below it, nested ones too: how many are still on their way to a report, of how many. */
   tree?: TreeCount
-  /** In "Waiting on you", a flat list: the title of the task a sub-task's row belongs under, for its tooltip. */
-  under?: string
 }
 
 export interface TreeCount {
@@ -118,9 +116,7 @@ const SUBTASK_RUNNING: ReadonlySet<TaskStatus> = new Set(["queued", "starting", 
  * The project list's sub-task trees: which tasks nest under a parent instead of being rows of their own, and each
  * shown task's row with its sub-tasks below it. A sub-task is never a row of its own while its parent is in the list:
  * it nests under it at any depth. A done task never shows, at the top or nested: once Cody marks a task or sub-task
- * done it leaves the tree, and with it everything below it (a sub-task is never a top row, so an open one under a
- * done parent, still running when the parent's PR merged, shows only in "Waiting on you" when it asks, fails or has
- * a PR). An open task shows with its open sub-tasks. A quiet run shows only as the container of open sub-tasks.
+ * done the entire branch leaves the tree. An open task shows with its open sub-tasks. A quiet run shows only as the container of open sub-tasks.
  */
 function subtaskTrees(tasks: readonly Task[], open: (t: Task) => boolean) {
   const byId = new Map(tasks.map((t) => [t.id, t]))
@@ -233,18 +229,6 @@ export function sidebarGroups(
   return { shown, others }
 }
 
-/** "Waiting on you": tasks asking, failed or with a PR to review, in that order, newest first within each. */
-export function inboxRows(tasks: readonly Task[], inInbox: (t: Task) => boolean): SidebarRow[] {
-  const titles = new Map(tasks.map((t) => [t.id, t.title]))
-  return tasks
-    .filter(inInbox)
-    .sort((a, b) => ORDER[a.status] - ORDER[b.status] || lastActive(b) - lastActive(a))
-    .map((t) => {
-      const under = t.parentTaskId ? titles.get(t.parentTaskId) : undefined
-      return { task: t, dim: false, meta: rowMeta(t), ...(under !== undefined && { under }) }
-    })
-}
-
 // --- Keeping what didn't change: a task update re-renders only its own row ------------------------------------------
 
 /**
@@ -261,7 +245,7 @@ export function keepRows(prev: readonly SidebarRow[] | undefined, next: SidebarR
     // A tree's rows are kept the same way, so a sub-task's update re-renders its own row and its parents' counts.
     const kids = r.kids && o?.kids ? keepRows(o.kids, r.kids) : r.kids
     const sameTree = o?.kids === kids && sameCount(o?.tree, r.tree)
-    const kept = o && o.task === r.task && o.dim === r.dim && o.meta === r.meta && o.under === r.under && sameTree ? o : kids === r.kids ? r : { ...r, kids }
+    const kept = o && o.task === r.task && o.dim === r.dim && o.meta === r.meta && sameTree ? o : kids === r.kids ? r : { ...r, kids }
     if (kept !== prev[i]) same = false
     return kept
   })
@@ -291,23 +275,6 @@ export function keepGroups(prev: readonly SidebarGroup[] | undefined, next: Side
 export const keepSelection = (prev: Selection | undefined, next: Selection): Selection =>
   prev && prev.selected === next.selected && prev.behind === next.behind && prev.inside === next.inside ? prev : next
 
-/** How many "Waiting on you" rows show before "Show all n", so a long list doesn't push the projects away. */
-export const WAITING_CAP = 5
-
-/**
- * `rows` with each project's together, so the list names a project once: the projects in the order of their first
- * (most urgent) row, each one's rows in the order they came.
- */
-export function byProject(rows: readonly SidebarRow[]): SidebarRow[] {
-  const runs = new Map<string, SidebarRow[]>()
-  for (const r of rows) {
-    const run = runs.get(r.task.projectId)
-    if (run) run.push(r)
-    else runs.set(r.task.projectId, [r])
-  }
-  return [...runs.values()].flat()
-}
-
 const letters = (text: string) => [...text].filter((c) => /[\p{L}\p{N}]/u.test(c))
 
 /** A project's one or two letters: its first two words' first letters ("box-yard": BY), or its name's first two. */
@@ -336,27 +303,9 @@ export function railInitials(projects: readonly { id: string; name: string }[]):
   return out
 }
 
-/**
- * The "Waiting on you" rows on screen: the first `cap` (the most urgent, whatever their project), or all once Cody
- * asked for them, then each project's together (byProject). The open task (`keep`) always stays, so the row drawn
- * selected is never one hidden behind "Show all n".
- */
-export function cappedRows(rows: readonly SidebarRow[], opts: { expanded: boolean; keep?: string | null }): { shown: SidebarRow[]; hidden: number } {
-  if (opts.expanded || rows.length <= WAITING_CAP) return { shown: byProject(rows), hidden: 0 }
-  const shown = rows.filter((r, i) => i < WAITING_CAP || r.task.id === opts.keep)
-  return { shown: byProject(shown), hidden: rows.length - shown.length }
-}
-
 // --- Selection: exactly one row looks selected ----------------------------------------------------------------------
 
-/**
- * Where a task row sits: in "Waiting on you", under its project, or in its project's "Done" list. A task can be in the
- * first two; a done one is only ever in the last.
- */
-export type RowSpot = "waiting" | "project" | "done"
-
-/** The fold key of the "Waiting on you" section, beside the project ids in the same store. */
-export const WAITING_FOLD = "waiting"
+export type RowSpot = "project" | "done"
 
 /** A row's key: "coordinator", "captain:<projectId>", or "task:<taskId>@<spot>". */
 export const coordinatorKey = "coordinator"
@@ -368,15 +317,11 @@ export interface SelectionInput {
   centre: string | null
   /** The side panel's view (lib/overlays.ts), if one is open. */
   panel: { kind: string; id: string } | null
-  /** Where Cody last picked a task row from, so of a task's two rows it's the one clicked that's marked. */
-  picked: { taskId: string; spot: RowSpot } | null
-  /** Task ids on screen in "Waiting on you" (after its cap). */
-  waiting: ReadonlySet<string>
   /** Done task ids on screen in an open "Done" list (its project unfolded). */
   done?: ReadonlySet<string>
   /** Each listed task's project group, for the tasks under a project. */
   projectOf: ReadonlyMap<string, string>
-  /** Folded groups: project ids, and WAITING_FOLD. */
+  /** Folded project ids. */
   folds: Readonly<Record<string, true>>
   /** Sub-tasks hidden in a folded tree, each with the folded task row it's under (treeHidden). */
   hiddenIn?: ReadonlyMap<string, string>
@@ -387,14 +332,13 @@ export interface Selection {
   selected: string | null
   /** The centre chat while a panel covers it: a small mark, no fill. */
   behind: string | null
-  /** A folded group holding the selected task (a project id or WAITING_FOLD): a faint bar, so it isn't lost. */
+  /** The folded project or parent task holding the selected task: a faint bar, so it isn't lost. */
   inside: string | null
 }
 
 /**
  * Which row looks selected: the open task while the panel shows one, a Captain opened in the panel, otherwise the
- * centre chat. Only one row ever gets the selected look; the chat behind a panel gets a mark instead. Of a task's two
- * rows (Waiting on you and its project), the one Cody clicked wins, then the one under its project, if it's unfolded.
+ * centre chat. Only one row ever gets the selected look; the chat behind a panel gets a mark instead.
  */
 export function sidebarSelection(s: SelectionInput): Selection {
   const centre = s.centre ? captainKey(s.centre) : coordinatorKey
@@ -406,21 +350,12 @@ export function sidebarSelection(s: SelectionInput): Selection {
   if (s.panel.kind !== "session") return { selected: null, behind: centre, inside: null }
   const id = s.panel.id
   const project = s.projectOf.get(id)
-  const inWaiting = s.waiting.has(id)
-  const shown: Record<RowSpot, boolean> = {
-    waiting: inWaiting && !s.folds[WAITING_FOLD],
-    project: project !== undefined && !s.folds[project],
-    done: Boolean(s.done?.has(id)),
-  }
-  const wanted = s.picked?.taskId === id ? s.picked.spot : null
-  const spot = wanted && shown[wanted] ? wanted : shown.project ? "project" : shown.waiting ? "waiting" : shown.done ? "done" : null
+  const spot = project !== undefined && !s.folds[project] ? "project" : s.done?.has(id) ? "done" : null
   // A sub-task in a folded tree: the folded row it's under gets the faint bar.
   const under = spot === "project" ? s.hiddenIn?.get(id) : undefined
-  if (under && shown.waiting) return { selected: taskKey(id, "waiting"), behind: centre, inside: null }
   if (under) return { selected: null, behind: centre, inside: taskKey(under, "project") }
   if (spot) return { selected: taskKey(id, spot), behind: centre, inside: null }
-  const inside = wanted === "waiting" && inWaiting ? WAITING_FOLD : project ?? (inWaiting ? WAITING_FOLD : null)
-  return { selected: null, behind: centre, inside }
+  return { selected: null, behind: centre, inside: project ?? null }
 }
 
 // --- Layout: full column, rail, or drawer ----------------------------------------------------------------------------
@@ -479,14 +414,10 @@ export const useSidebarDrawer = drawer.use
 export const openSidebarDrawer = () => drawer.set(true)
 export const closeSidebarDrawer = () => drawer.set(false)
 
-/** Where Cody last picked a task row from: of a task's two rows, the clicked one is drawn selected. */
-const picked = store<{ taskId: string; spot: RowSpot } | null>(() => null)
-export const usePickedRow = picked.use
 /** The task a click on its row just opened, until the next task opened takes it (takeRowClick). */
 let clicked: string | null = null
-export function setPickedRow(taskId: string, spot: RowSpot) {
+export function setPickedRow(taskId: string) {
   clicked = taskId
-  picked.set({ taskId, spot })
 }
 /** The task a row click opened last, once: a task opened from its own row is in view already, so nothing scrolls to it. */
 export function takeRowClick() {
@@ -534,27 +465,24 @@ export const showMoreDone = (projectId: string) => doneLists.set({ ...doneLists.
 /** Projects whose task list Cody folded (this browser remembers). */
 const folds = store<Readonly<Record<string, true>>>(() => readJson(FOLDS_KEY, {}), (v) => writeJson(FOLDS_KEY, v))
 export const useSidebarFolds = folds.use
-/** Fold or unfold a group: a project's task list, or WAITING_FOLD. Only its chevron does this, never its name. */
+/** Fold or unfold a project's task list. Only its chevron does this, never its name. */
 export function toggleSidebarFold(key: string) {
   folds.set(withFold(folds.get(), key, !folds.get()[key]))
 }
-/** Unfold a group: the rail's "Waiting on you" widens the sidebar on it. */
-export const unfoldSidebarGroup = (key: string) => folds.set(withFold(folds.get(), key, false))
+const unfoldSidebarGroup = (key: string) => folds.set(withFold(folds.get(), key, false))
 
 /**
  * What the sidebar brings into view once it's a full list again: a group, unfolded, or a task's row with its sub-tasks.
- * A group: a project (a double click on its rail icon asks) or WAITING_FOLD (the rail's "Waiting on you" does);
- * `focus`: its head takes the focus there, for a rail button the keyboard pressed, which goes away with the rail. A
- * task's row: a double click on it that took it off screen asks. `opened`: a task opened from anywhere but its own row
+ * A double click on a project's rail icon or a task's row requests it. `opened`: a task opened from anywhere but its own row
  * (a link, the palette, Back): its row, unfolded out of its project and the trees above it, as soon as the list shows
  * (the drawer opens on it). In memory only; a new object each time, so asking again scrolls again.
  */
-export type SidebarReveal = { group: string; focus: boolean } | { taskId: string; focus?: never } | { opened: string; focus?: never }
+export type SidebarReveal = { group: string } | { taskId: string } | { opened: string }
 const reveal = store<SidebarReveal | null>(() => null)
 export const useSidebarReveal = reveal.use
-export function revealSidebarGroup(group: string, focus = false) {
+export function revealSidebarGroup(group: string) {
   unfoldSidebarGroup(group)
-  reveal.set({ group, focus })
+  reveal.set({ group })
 }
 export const revealSidebarTask = (taskId: string) => reveal.set({ taskId })
 export const revealOpenedTask = (taskId: string) => reveal.set({ opened: taskId })
